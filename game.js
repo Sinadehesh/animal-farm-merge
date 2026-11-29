@@ -417,8 +417,8 @@ function levelReward(level) {
 const COINS_PER_GEM = 25; // Merge Mansion: 🪙2500 and 💎100 cost the same
 const LEVEL_UP_GEMS = 5; // a few free gems each time a townsperson levels up
 
-// Rewarded ads, a few a day in all (how many: MONETIZE.ads.perDay in
-// monetize.js): a free energy top-up, an instant producer recharge, a doubled
+// Rewarded ads, as many as the player wants (a limit a day can be set:
+// MONETIZE.ads.perDay in monetize.js): a free energy top-up, an instant producer recharge, a doubled
 // daily gift, the gems you're short, or an Ad Bubble.
 const AD_ENERGY = 20;
 
@@ -893,7 +893,7 @@ function openRecharge(mode, index) {
                Don't stop now: keep it going with 💎!</p>`,
         actions: [
             { label: `Recharge now · 💎 ${rechargePrice(mode, item)}`, primary: true, wide: true, onClick: () => skipRecharge(mode, index) },
-            adsLeft() > 0 ? { icon: uiIcon('ad', '📺'), label: `Watch an ad · recharge now (${adsLeft()} left today)`, wide: true, onClick: () => watchAdForRecharge(mode, index) } : null,
+            adsLeft() > 0 ? { icon: uiIcon('ad', '📺'), label: `Watch an ad · recharge now${adsLeftNote()}`, wide: true, onClick: () => watchAdForRecharge(mode, index) } : null,
             { label: 'Wait' },
         ].filter(Boolean),
     });
@@ -1069,7 +1069,13 @@ function adsLeft() {
     return adsLeftToday();
 }
 
-// Ads still allowed today, loaded or not.
+// " (3 left today)" on an ad button, only while there's a limit a day.
+function adsLeftNote() {
+    const n = adsLeftToday();
+    return Number.isFinite(n) ? ` (${n} left today)` : '';
+}
+
+// Ads still allowed today, loaded or not (Infinity: no limit).
 function adsLeftToday() {
     if (shop.adsDay !== today()) { shop.adsDay = today(); shop.adsWatched = 0; }
     return Math.max(0, Sales.adCap() - shop.adsWatched);
@@ -1105,7 +1111,7 @@ function openEnergy(ranOut = false) {
     const offer = offerActive(bundle) ? bundle : !shop.offerBought ? SPECIAL_OFFER : null;
     const ways = {
         gems: { label: `Buy ⚡ ${ENERGY_PACK} · 💎 ${energyPrice()}`, onClick: buyEnergy, value: energyPrice() * MONETIZE.gemWorth, can: res.gems >= energyPrice() },
-        ad: ads > 0 && { icon: uiIcon('ad', '📺'), label: `Watch an ad · +⚡ ${AD_ENERGY} (${ads} left today)`, onClick: watchAdForEnergy, value: Sales.adValue(), wait: 'ad', can: true },
+        ad: ads > 0 && { icon: uiIcon('ad', '📺'), label: `Watch an ad · +⚡ ${AD_ENERGY}${adsLeftNote()}`, onClick: watchAdForEnergy, value: Sales.adValue(), wait: 'ad', can: true },
         offer: ranOut && offer && { label: `🔥 ${offer.name}: ${offer.reward ? rewardText(offer.reward) : `💎 ${offer.gems} + ⚡ ${offer.energy}`} · ${offer.price}`,
             onClick: () => (offer === SPECIAL_OFFER ? buySpecialOffer() : buyOffer(offer.id)), value: PRICE_USD[offer.id], wait: offer.id, can: true },
     };
@@ -8512,7 +8518,7 @@ function openSalesReport() {
         title: 'Sales director',
         body: `<div style="text-align:left;font-size:3.2cqw">
                <p>${seg.country || '??'} · tier ${seg.tier} · ${seg.device} phone · ${seg.payer ? 'payer' : 'free'} · value ${seg.value}${seg.personal ? '' : ' · not personalized'}</p>
-               <p>Ads a day: ${r.adCap} · played ${r.playedMinutes} min · spent $${r.spent.toFixed(2)} · session ${r.session.n} (${r.session.pacing}, ${r.session.shown} shown, ${r.session.noStreak} no in a row)</p>
+               <p>Ads a day: ${Number.isFinite(r.adCap) ? r.adCap : 'no limit'} · played ${r.playedMinutes} min · spent $${r.spent.toFixed(2)} · session ${r.session.n} (${r.session.pacing}, ${r.session.shown} shown, ${r.session.noStreak} no in a row)</p>
                ${places}
                <p class="hint">${r.log.map(e => `${e.event} ${e.place || ''} ${e.featured || e.arm || e.product || ''} ${e.took || ''}`).join('<br>')}</p></div>`,
         actions: [{ label: 'Close' }],
@@ -9366,6 +9372,28 @@ function unlockChest(mode, index) {
     if (chestStage(item).minutes >= REMIND_CHEST_MINUTES) Reminders.offer('chest');
 }
 
+// An ad takes this many minutes off a chest that's unlocking (never opens a long one outright).
+const CHEST_AD_MINUTES = 10;
+
+// Watches an ad: the chest opens CHEST_AD_MINUTES sooner (and at once, if that's all it had left).
+function adChest(mode, index) {
+    const item = grids[mode][index];
+    if (!item || item.type !== 'chest' || !item.openAt || chestReady(item)) return;
+    showRewardedAd(() => {
+        shop.adsWatched++;
+        if (!item.openAt) return; // put away meanwhile
+        item.openAt -= CHEST_AD_MINUTES * 60000;
+        const at = grids[mode].indexOf(item);
+        if (chestReady(item)) {
+            item.opened = true;
+            toast(`${chestName(item)} is open! Tap it to take things out.`, 'good');
+            if (FX.app && at >= 0) fxBurst(fxCell(mode, at), true, { stars: true });
+        } else toast(`📺 ${CHEST_AD_MINUTES} minutes sooner! ${chestName(item)}: ${formatDuration(item.openAt - Date.now())} left.`, 'good');
+        updateUI();
+        if (at >= 0) refreshBoard(mode, [at]);
+    }, 'chest');
+}
+
 // Opens it now for gems.
 function rushChest(mode, index) {
     const item = grids[mode][index];
@@ -9626,7 +9654,10 @@ function renderInfoBar(mode) {
         if (chestReady(item)) {
             html += icon + text(chestName(item), `Tap it to take things out: ${left} left. No energy needed.`);
         } else if (item.openAt) {
-            html += icon + text(chestName(item), `Unlocking: ${countdown(item.openAt)}`) + button('rush-btn', `Open now<br>💎${stage.skip}`);
+            // With the ad's button too there's little room: just the time left (the chest's picture says which).
+            html += adsLeft() > 0
+                ? icon + text(countdown(item.openAt), 'to open') + button('adtime-btn', `📺<br>−${CHEST_AD_MINUTES} min`) + button('rush-btn', `Now<br>💎${stage.skip}`)
+                : icon + text(chestName(item), `Unlocking: ${countdown(item.openAt)}`) + button('rush-btn', `Open now<br>💎${stage.skip}`);
         } else {
             html += icon + text(chestName(item), `Unlock it to take out ${stage.drops} things (${formatDuration(stage.minutes * 60000)}).${merge}`)
                 + button('unlock-btn', 'Unlock') + button('rush-btn', `Now<br>💎${stage.skip}`);
@@ -9659,6 +9690,7 @@ function renderInfoBar(mode) {
     on('.collect-btn', () => activateItem(mode, index));
     on('.unlock-btn', () => unlockChest(mode, index));
     on('.rush-btn', () => rushChest(mode, index));
+    on('.adtime-btn', () => adChest(mode, index));
     on('.chain-btn', () => (item.type === 'shop' ? openProducerInfo(mode)
         : openChain(item.type === 'toolbox' ? item.chain : chainOf(mode, item), item.tier)));
     on('.sell-item-btn', () => sellSelected(mode));

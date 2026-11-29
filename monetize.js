@@ -34,7 +34,7 @@ const MONETIZE = {
         pendingMinutes: 10,       // a purchase or ad not finished by then counts as a no
     },
     ads: {
-        perDay: { free: 12, payer: 6 }, // rewarded ads a day (Merge Mansion caps them by segment)
+        perDay: null, // rewarded ads a day: no limit (the owner's call: every ad is one the player chooses to watch; was { free: 12, payer: 6 })
         ecpm: { 1: 18, 2: 8, 3: 3 },    // US$ per 1,000 rewarded views by country tier, until the ad network reports its own
         worth: 4,                        // an ad view counts as this many times its pay: players who get what they need keep playing
         gemsMax: 10,                     // an ad can cover a 💎 shortfall up to this many
@@ -364,7 +364,7 @@ const Sales = (() => {
         save();
     };
 
-    api.adCap = () => cfg.ads.perDay[api.segment.payer ? 'payer' : 'free'];
+    api.adCap = () => (cfg.ads.perDay ? cfg.ads.perDay[api.segment.payer ? 'payer' : 'free'] : Infinity);
 
     // What the director knows and has learnt, for ?sales and the console (Sales.report()).
     api.report = () => {

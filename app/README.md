@@ -234,10 +234,10 @@ and after *Ad privacy choices* in ⚙️ Settings.
 | `shop_open` | the Shop opened | `level` |
 | `gems_energy`, `_recharge`, `_tool_recharge`, `_tool`, `_coins`, `_pass`, `_flash_sale`, `_daily_deal`, `_bubble`, `_chest`, `_cobweb` | 💎 spent, by what on | `value` (the 💎), `level` |
 | `buy_<product id>` | Google approved a purchase | `value` (US$), `currency` |
-| `ad_watched_energy`, `_recharge`, `_gems`, `_gift`, `_bubble`, `_well` | an ad watched to the end, by where | `level` |
+| `ad_watched_energy`, `_recharge`, `_gems`, `_gift`, `_bubble`, `_well`, `_chest` | an ad watched to the end, by where (`_chest`: 10 minutes off a chest's timer) | `level` |
 | `sale_show`, `sale_tap`, `sale_yes`, `sale_no` | the sales director showed ways to pay, and the answer | `place`, `featured`, `ways`, `arm`, `took` |
 | `ad_bubble_show` | an Ad Bubble floated up | `arm`, `ecpm` |
-| `ad_not_ready` | an ad was asked for (the Well, an Ad Bubble) while none was loaded; the player is told to try again | `place`, `level` |
+| `ad_not_ready` | an ad was asked for (the Well, an Ad Bubble, a chest) while none was loaded; the player is told to try again | `place`, `level` |
 | `ad_show_failed` | a loaded ad wouldn't play | `place`, `code` (AdMob's) |
 | `ad_load_failed` | AdMob had no ad to give; the game asks again, waiting longer each time | `code` (3: no ad to give right now, usual for a new app; 2: the network; 0: AdMob's side) |
 | `reminder_ask`, `_yes`, `_no`, `_allowed`, `_denied`, `_off` | the reminder question and its answers | `why`, `level` |
