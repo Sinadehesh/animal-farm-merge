@@ -97,6 +97,7 @@ MONETIZE.onEvent = (name, data) => {
     Track.event(name === 'ad_bubble' ? 'ad_bubble_show' : name, data);
 };
 SalesAds.onConsent = Track.consent;
+SalesAds.onReady = () => { if (currentScene === 'map') refreshPlaces(); };
 if (SalesAds.consent) Track.consent(SalesAds.consent);
 
 const GAME_WIDTH = 6;
@@ -1065,6 +1066,11 @@ function today() {
 
 function adsLeft() {
     if (!SalesAds.ready()) return 0; // no ad loaded (or none allowed): its "Watch an ad" buttons stay hidden
+    return adsLeftToday();
+}
+
+// Ads still allowed today, loaded or not.
+function adsLeftToday() {
     if (shop.adsDay !== today()) { shop.adsDay = today(); shop.adsWatched = 0; }
     return Math.max(0, Sales.adCap() - shop.adsWatched);
 }
@@ -1399,13 +1405,23 @@ document.addEventListener('deviceready', () => {
 
 // The ad network (SalesAds in monetize.js) plays it; onReward only once it was
 // watched to the end. place: where it was offered, for the analytics.
+// When there's no ad to play (none loaded yet, or it couldn't play), the player
+// is told so, and the game asks for another.
 function showRewardedAd(onReward, place = 'other') {
     if (SalesAds.test) toast('(test ad)');
     SalesAds.show(() => {
         Sales.adDone();
         Track.event(`ad_watched_${place}`, { level: quests.level });
         onReward();
-    }, syncMusic);
+    }, syncMusic, code => {
+        if (code === 'not_ready') {
+            Track.event('ad_not_ready', { place, level: quests.level });
+            toast('📺 No ad is ready yet. Try again in a minute!');
+        } else {
+            Track.event('ad_show_failed', { place, code });
+            toast('📺 The ad couldn\'t play. Try again in a minute!');
+        }
+    });
     syncMusic(); // the music waits while the ad plays
 }
 
@@ -4582,7 +4598,9 @@ function placeBanner(id) {
         case 'energy': return { icon: uiIcon('energy', '⚡'), name: 'Energy', what: 'Refill your ⚡ and keep merging', go: () => openEnergy() };
         case 'treasure': return { icon: uiIcon('gem', '💎'), name: 'Gems & Chests', what: 'Gem packs and treasure chests', go: () => openShop() };
         case 'deals': return { icon: uiIcon('sale', '🏷️'), name: 'Daily Deals', what: 'New bargains every day', go: openDailyDeals, hot: dealsWaiting() };
-        case 'well': return ads && { icon: uiIcon('ad', '📺'), name: 'Wishing Well', what: adsLeft() > 0 ? 'Watch a short ad: a free gift!' : 'Resting until tomorrow', go: wishingWell, hot: adsLeft() > 0 };
+        // (Shown whenever ads may play here, also while the next one loads: a tap then says so.)
+        case 'well': return SalesAds.allowed() && { icon: uiIcon('ad', '📺'), name: 'Wishing Well',
+            what: adsLeftToday() <= 0 ? 'Resting until tomorrow' : ads ? 'Watch a short ad: a free gift!' : 'A gift is on its way…', go: wishingWell, hot: adsLeft() > 0 };
         case 'missions': return { icon: uiIcon('jobs', '📋'), name: 'Missions', what: 'Daily tasks, and a chest when they\'re done', go: openDailyGoals, hot: dailyClaimable() > 0 };
         case 'show': return ads && { icon: uiIcon('ad', '📺'), name: 'Showtime!', what: adsLeft() > 0 ? `Watch a show for ⚡${AD_ENERGY}` : 'Next show tomorrow', go: () => { if (adsLeft() > 0) { watchAdForEnergy(); refreshPlaces(); } else toast('Next show tomorrow!'); }, hot: adsLeft() > 0 };
     }
@@ -4590,7 +4608,7 @@ function placeBanner(id) {
 }
 
 function wishingWell() {
-    if (adsLeft() <= 0) return toast('The well is resting. Come back tomorrow!');
+    if (adsLeftToday() <= 0) return toast('The well is resting. Come back tomorrow!');
     showRewardedAd(() => {
         shop.adsWatched++;
         grantReward(WELL_GIFTS[Math.floor(Math.random() * WELL_GIFTS.length)], '🪙 The wishing well:');
@@ -9299,7 +9317,8 @@ function popBubble(mode, index) {
     const bubble = grids[mode][index];
     if (!bubble || bubble.type !== 'bubble') return;
     if (bubble.ad) {
-        if (adsLeft() <= 0) return toast('No more ads today. It will float away soon.');
+        if (adsLeftToday() <= 0) return toast('No more ads today. It will float away soon.');
+        if (!SalesAds.ready()) { SalesAds.load(); return toast('📺 No ad is ready yet. Try again in a minute!'); }
         Sales.took(bubble.sale, null, 'ad');
         bubble.until = Math.max(bubble.until, Date.now() + 120000); // it waits while the ad plays
         return showRewardedAd(() => {

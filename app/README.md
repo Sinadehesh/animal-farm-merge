@@ -107,6 +107,8 @@ error, so the game shows no ads and sends no analytics, to anyone.
   (`google.com, pub-1454905177805714, DIRECT, f08c47fec0942fa0`).
 - AdMob → **Apps → the app → App settings → App store details**: link it to the Play listing (search for the
   package name, `com.sinadehesh.mergefarmstead`: the game's name has changed, the package hasn't).
+- If the Wishing Well or an Ad Bubble says *No ad is ready yet*, AdMob had no ad to give: common for a new app in
+  its first days, and on a phone that has watched many. `ad_load_failed` (and its `code`) in Analytics says why.
 - Then AdMob → **Apps → View all apps → app-ads.txt → Check for updates**. Google takes up to a day to read a
   listing's new website, and reviews a newly linked app before ads run in full.
 
@@ -235,6 +237,9 @@ and after *Ad privacy choices* in ⚙️ Settings.
 | `ad_watched_energy`, `_recharge`, `_gems`, `_gift`, `_bubble`, `_well` | an ad watched to the end, by where | `level` |
 | `sale_show`, `sale_tap`, `sale_yes`, `sale_no` | the sales director showed ways to pay, and the answer | `place`, `featured`, `ways`, `arm`, `took` |
 | `ad_bubble_show` | an Ad Bubble floated up | `arm`, `ecpm` |
+| `ad_not_ready` | an ad was asked for (the Well, an Ad Bubble) while none was loaded; the player is told to try again | `place`, `level` |
+| `ad_show_failed` | a loaded ad wouldn't play | `place`, `code` (AdMob's) |
+| `ad_load_failed` | AdMob had no ad to give; the game asks again, waiting longer each time | `code` (3: no ad to give right now, usual for a new app; 2: the network; 0: AdMob's side) |
 | `reminder_ask`, `_yes`, `_no`, `_allowed`, `_denied`, `_off` | the reminder question and its answers | `why`, `level` |
 | `reminder_open_energy`, `_chest`, `_gift`, `_fair`, `_story`, `_miss` | a reminder was tapped | |
 | `rate_ask` | the rating card was asked for | `jobs`, `level` |

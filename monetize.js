@@ -399,10 +399,13 @@ const Sales = (() => {
 
 // The ad network, behind one small surface so AdMob or AppLovin MAX plugs in:
 //   ready()  a rewarded ad is loaded and ads are allowed
+//   allowed()  ads may be shown here at all (the consent step let them); one may still be loading
+//   load()   asks for an ad now, if none is loaded or loading
+//   onReady  called when an ad has loaded (signs that offer one can be drawn again)
 //   ecpm()   what the loaded ad should pay, US$ per 1,000 views (AdMob tells
 //            what an ad paid only after it played: the average of the last few)
-//   show(onReward, onDone)  plays it; onReward only once it was watched to the
-//            end, onDone when it has closed, either way
+//   show(onReward, onDone, onFail)  plays it; onReward only once it was watched to the
+//            end, onDone when it has closed, either way; onFail(code) if it couldn't play
 //   playing  an ad is on screen (the music waits)
 //   consent  the consent step's answer in the app ('REQUIRED', 'NOT_REQUIRED',
 //            'OBTAINED'), once it is through; onConsent(status) is called then
@@ -419,6 +422,8 @@ const SalesAds = (() => {
     if (!native) {
         let loaded = null;
         ads.ready = () => true;
+        ads.allowed = () => true;
+        ads.load = () => {};
         ads.ecpm = () => {
             // A new ad loads about once a minute, some paying more than others.
             if (!loaded || Date.now() - loaded.at > 60000) {
@@ -436,15 +441,23 @@ const SalesAds = (() => {
         return ads;
     }
 
-    let allowed = false, loaded = false, loading = false, wait = 30000;
-    let current = null; // { onReward, onDone, rewarded } while one plays
+    let allowed = false, loaded = false, loading = false, wait = 30000, loadedAt = 0;
+    let current = null; // { onReward, onDone, onFail, rewarded, failed } while one plays
+    const STALE = 55 * 60000; // AdMob lets a loaded rewarded ad play within an hour: older ones are loaded again
     const paid = [];    // US$ per 1,000 views of the last few ads, from AdMob
     function load() {
         if (!AdMob || !allowed || loaded || loading) return;
         loading = true;
         AdMob.prepareRewardVideoAd({ adId: cfg.rewarded, isTesting: !!window.ADMOB_TEST, npa: MONETIZE.childDirected })
-            .then(() => { loaded = true; wait = 30000; })
-            .catch(() => { setTimeout(load, wait); wait = Math.min(wait * 2, 15 * 60000); })
+            .then(() => {
+                loaded = true; loadedAt = Date.now(); wait = 30000;
+                if (ads.onReady) { try { ads.onReady(); } catch (e) { /* the game's redraw must never stop the ads */ } }
+            })
+            .catch(e => {
+                // Why AdMob had no ad (3: none to give right now, the usual one for a new app; 0: its side; 2: the network).
+                MONETIZE.onEvent && MONETIZE.onEvent('ad_load_failed', { code: String(e && (e.code ?? e.message) || '?').slice(0, 40) });
+                setTimeout(load, wait); wait = Math.min(wait * 2, 15 * 60000);
+            })
             .finally(() => { loading = false; });
     }
     function finish() {
@@ -452,6 +465,7 @@ const SalesAds = (() => {
         current = null;
         ads.playing = false;
         if (ad && ad.rewarded) ad.onReward();
+        else if (ad && ad.failed && ad.onFail) ad.onFail(ad.failed);
         if (ad && ad.onDone) ad.onDone();
         load();
     }
@@ -472,7 +486,7 @@ const SalesAds = (() => {
             await AdMob.initialize({ tagForChildDirectedTreatment: MONETIZE.childDirected, maxAdContentRating: cfg.maxRating });
             AdMob.addListener('onRewardedVideoAdReward', () => { if (current) current.rewarded = true; });
             AdMob.addListener('onRewardedVideoAdDismissed', finish);
-            AdMob.addListener('onRewardedVideoAdFailedToShow', finish);
+            AdMob.addListener('onRewardedVideoAdFailedToShow', e => { if (current) current.failed = String(e && (e.code ?? e.message) || '?').slice(0, 40); finish(); });
             AdMob.addListener('onRewardedVideoAdImpression', v => {
                 if (v && v.currencyCode === 'USD' && v.valueMicros > 0) {
                     paid.push(v.valueMicros / 1000); // micros per view -> US$ per 1,000 views
@@ -485,14 +499,20 @@ const SalesAds = (() => {
     }
     setTimeout(start, 1500);
 
-    ads.ready = () => allowed && loaded;
+    ads.ready = () => {
+        if (loaded && Date.now() - loadedAt > STALE) { loaded = false; load(); } // too old to play: a fresh one
+        return allowed && loaded;
+    };
+    ads.allowed = () => allowed;
+    ads.load = load;
     ads.ecpm = () => (paid.length ? paid.reduce((a, b) => a + b, 0) / paid.length : going());
-    ads.show = (onReward, onDone) => {
-        if (!ads.ready() || current) { if (onDone) onDone(); return; }
+    ads.show = (onReward, onDone, onFail) => {
+        if (current) return; // one is playing already
+        if (!ads.ready()) { load(); if (onFail) onFail('not_ready'); if (onDone) onDone(); return; }
         loaded = false;
-        current = { onReward, onDone, rewarded: false };
+        current = { onReward, onDone, onFail, rewarded: false, failed: null };
         ads.playing = true;
-        AdMob.showRewardVideoAd().catch(finish);
+        AdMob.showRewardVideoAd().catch(e => { if (current) current.failed = current.failed || String(e && (e.code ?? e.message) || '?').slice(0, 40); finish(); });
     };
     // Where the law asks for it (Europe), players can change their ad choices from ⚙️ Settings.
     ads.showPrivacyOptions = () => {
