@@ -154,9 +154,13 @@
             -webkit-user-drag: none;
             filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.15));
         }
-        button.spot:hover, button.spot:focus-visible { transform: translateY(-3px) scale(1.03); outline: none; }
+        /* (Not the Market's and Sunnyvale's signs on the map: they're placed by their own transform, and taking it
+           away on a press moved the sign from under the finger, so the tap never landed. They grow with `scale`.) */
+        button.spot:not(.place-banner):not(.town-progress):hover, button.spot:not(.place-banner):not(.town-progress):focus-visible { transform: translateY(-3px) scale(1.03); outline: none; }
+        .place-banner.spot:focus-visible, .town-progress.spot:focus-visible { outline: none; }
+        .place-banner.spot:active, .town-progress.spot:active { scale: 0.96; }
         button.spot:focus-visible img { filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 2px #fff); }
-        button.spot:active { transform: scale(0.97); }
+        button.spot:not(.place-banner):not(.town-progress):active { transform: scale(0.97); }
         .spot.locked img { filter: grayscale(1) brightness(1.1) opacity(0.65); }
         /* Restoration: a land looks worn (--worn from 1 to 0) until its jobs are done. */
         /* The town square before its fog is cleared. */
@@ -2421,8 +2425,8 @@
         <div id="toasts" aria-live="polite"></div>
     </main>
 
-    <script src="assets.js?v=202611251248"></script>
-    <script src="monetize.js?v=202611251248"></script>
-    <script src="game.js?v=202611251248"></script>
+    <script src="assets.js?v=202611291249"></script>
+    <script src="monetize.js?v=202611291249"></script>
+    <script src="game.js?v=202611291249"></script>
 </body>
 </html>
