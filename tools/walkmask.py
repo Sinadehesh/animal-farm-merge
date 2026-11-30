@@ -133,6 +133,11 @@ WAYS = {
         [4, [(72.05, 70.7), (74.4, 74.9), (76, 78.2)], 2],  # off the bridge, down the dirt path to the meadow
         [4.5, [(33.5, 86.5), (38.5, 90.5), (43, 94)], 1],  # the grass outside the stream's bank, where three jobs are done
     ],
+    'henhouse': [
+        [4.5, [(13, 51.5), (8.5, 47.5), (4, 44)], 2],  # the lower-left cobbled path, on out over the edge to the meadow, below the berry bush
+        [4, [(30.6, 75), (29.4, 81.5)], 1],  # a short step over the grass edge to the meadow strip where the perch is fixed
+        [4.5, [(47.5, 85), (44.5, 90.5), (44.5, 95)], 2],  # the bottom cobbles, on out onto the meadow below
+    ],
 }
 W = 400  # the size the colours are judged at
 
