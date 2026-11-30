@@ -34,7 +34,7 @@ Same camera angle for all: front view, slightly from above, whole building with 
 | ✅ | Fish Pond | `assets/buildings/aqua.png` | a fish pond with lily pads |
 | ✅ | Flower Garden | `assets/buildings/flower.png` | a flower garden with an arch |
 
-## 4. Characters (7 people)
+## 4. Characters (7 people, and the story's 2 baddies)
 
 Only Clara walks: she goes to each job you tap or fix, on foot where the ground she may walk runs all the way
 there; where it doesn't, she vanishes where she is and pops up there (her section in `game.js`). On the map she's
@@ -66,6 +66,13 @@ keys those out and names their pictures `stand2.webp`, `bust2.webp` and `portrai
 | ✅ | Mira Quayle, the fisher (`finn`), in the cartoon look | ✅ | ✅ | ✅ |
 | ✅ | Mae Bloombarrow, the florist (`poppy`), in the cartoon look | ✅ | ✅ | ✅ |
 | ✅ | Marigold, the Market shopkeeper (`shopkeeper`), in the cartoon look | ✅ | ✅ | ✅ |
+| ✅ | Mr. Crane, the boss behind Grimsby Land Co. (`villains.crane`, story scenes only) | (not used) | (not used) | ✅ `assets/people/crane/portrait.webp` |
+| ✅ | Rook, his driver, the lady in goggles (`villains.rook`, story scenes only) | (not used) | (not used) | ✅ `assets/people/rook/portrait.webp` |
+
+The story's two baddies come from the owner's sheets of eight poses on magenta, `assets/raw/people/Crane_Poses.jpg`
+and `Rook_Poses.jpg` (small: each figure about 100 px wide, so only a round head-and-shoulders portrait is cut, by
+`python3 tools/cutpeople.py --portrait <sheet> <pose> <out.webp> [size top]`: Crane pose 1; Rook pose 7, size 0.31,
+top 0.03, which stops at her neck). Bigger sheets would let them have waist-up pictures like the townsfolk.
 
 ## 5. Props (3)
 

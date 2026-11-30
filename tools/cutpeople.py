@@ -2,6 +2,7 @@
 
     python3 tools/cutpeople.py <raw_dir> <out_dir> <Name_Prefix> [--views]
     python3 tools/cutpeople.py --single <picture> <out.webp>
+    python3 tools/cutpeople.py --portrait <sheet> <pose> <out.webp> [size top]
 
 From <Name_Prefix>_Character_Reference.png (a sheet on plain paper: a big figure
 on the left, four standing figures turning round along the top, a big portrait
@@ -23,6 +24,13 @@ cartoon cast has big heads).
 With --single it cuts one standing figure off a picture on flat magenta (not a sheet):
 the farmer's own picture, kept as she was drawn (straw hat and all), 420 tall like
 stand2.webp. It prints her aspect for assets.js.
+
+With --portrait it makes a round-frame portrait (head and shoulders, square, on cream,
+256 px) from one figure of a sheet of poses on flat magenta (two rows of figures; pose
+1 is the top left, counted along each row): the story's people who are only ever seen
+in its scenes. size: the square's side, as a share of the figure's height (0.36); top:
+how far above the head it starts, the same way (0.04). A small figure is sharpened a
+little as it is enlarged.
 
 With --views it writes only the third and fourth standing figures of a magenta sheet,
 side2.webp (from the side, facing right) and back2.webp (from behind), at the standing
@@ -204,7 +212,33 @@ def single(path, out):
     print(f'  aspect {fig.width}/{fig.height}')
 
 
+def portrait_from_poses(path, pose, out, size=0.36, top=0.04):
+    """One figure of a sheet of poses on flat magenta, as a round-frame portrait."""
+    img = Image.open(path).convert('RGB')
+    paper = paper_of(img)
+    if not keyed(paper):
+        sys.exit(f'{path}: the background is not flat magenta')
+    boxes = [b for b in figures(img, paper) if (b[2] - b[0]) * (b[3] - b[1]) > 4000]
+    rows = sorted({round(b[1] / (img.height / 4)) for b in boxes})
+    boxes.sort(key=lambda b: (rows.index(round(b[1] / (img.height / 4))), b[0]))
+    fig = cut_keyed(img, boxes[pose - 1], paper)
+    a = np.asarray(fig)[..., 3]
+    h = a.shape[0]
+    head_top = int(np.argmax(a.max(axis=1) > 128))
+    xs = np.nonzero((a[head_top:head_top + int(0.14 * h)] > 128).any(axis=0))[0]
+    side = int(size * h)
+    x0, y0 = int(round((xs.min() + xs.max()) / 2 - side / 2)), head_top - int(top * h)
+    sq = Image.new('RGBA', (side, side), CREAM + (255,))
+    sq.alpha_composite(fig.crop((x0, y0, x0 + side, y0 + side)))
+    out_img = sq.convert('RGB').resize((256, 256), Image.LANCZOS)
+    if side < 200:
+        out_img = out_img.filter(ImageFilter.UnsharpMask(radius=1.6, percent=70, threshold=2))
+    save(out_img, out)
+
+
 def main():
+    if sys.argv[1] == '--portrait':
+        return portrait_from_poses(sys.argv[2], int(sys.argv[3]), sys.argv[4], *[float(v) for v in sys.argv[5:7]])
     if sys.argv[1] == '--single':
         return single(sys.argv[2], sys.argv[3])
     raw, out, name = sys.argv[1:4]

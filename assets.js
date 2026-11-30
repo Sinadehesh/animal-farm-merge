@@ -360,6 +360,13 @@ const ASSETS = {
         poppy: 'assets/people/mae/portrait2.webp',
         shopkeeper: 'assets/people/marigold/portrait2.webp',
     },
+    // The story's two baddies, only ever seen in its scenes (VILLAINS in game.js): round
+    // portraits cut by tools/cutpeople.py --portrait from the owner's sheets of poses
+    // (assets/raw/people/Crane_Poses.jpg, pose 1; Rook_Poses.jpg, pose 7, size 0.31, top 0.03).
+    villains: {
+        crane: 'assets/people/crane/portrait.webp',
+        rook: 'assets/people/rook/portrait.webp',
+    },
 
     // The same people from the waist up (dialogs and story scenes), and full body cheering
     // (after a fix). null or missing = the portrait instead.

@@ -32,6 +32,20 @@ night ("Ding, dong, the day is done. Come home, come home, everyone."). It is to
 - The story's nights fall on the map too: a storybook line "That night, ..." darkens the map behind the card, and
   "In the morning" brings the day back (`setNight` in `game.js`).
 
+## The baddies behind it
+
+Behind Grimsby Land Co. is **Mr. Crane**, an old man in a blue suit with a white bow tie: Reggie works for him, and he
+wants the bell for its gold. **Rook**, his driver (a lady in goggles), watches the farm from the black car. They are only
+seen in the story's scenes (round portraits, `VILLAINS` in `game.js`).
+- Chapter 2's cliffhanger: a lady in goggles stays at the wheel of the black car, staring at your farm.
+- Chapter 3: she writes in a little black book; from the windmill, her goggles shine as the car follows the Friend's lantern.
+- Chapter 4's cliffhanger, at the Mayor's door: Rook: "Hurry up, Grimsby. The boss does not like to wait." Who is the boss?
+- Chapter 5 opens on a black letter, signed Mr. Crane, the boss.
+- The festival: Crane steps out of the car ("Sign the papers, Reggie. You work for ME."); Reggie quits; Crane goes for
+  the bell's gold; the whole town steps in front of the tower; Rook: "There are too many of them, boss."; Crane: "This is
+  not over, farmer. I always come back." The car speeds away.
+- The very end: far away, a black car waits on a hill, its lights off. Then Mira: "Now... about that Silver Bell."
+
 ## The cast and their voices
 
 Their art is in the Drive folder "characters for merge keeper" (see ASSET_LIST.md, 4). In the code the townsfolk
@@ -46,7 +60,9 @@ keep the first cast's ids (saves and story lines use them): `ruby` is Ellis, `ha
 | Mira Quayle (fisher) | long black hair, striped shirt, mustard vest, a compass and a coil of rope | calm, jokey, fish puns, tells old stories | the keeper of the legend |
 | Mae Bloombarrow (florist) | small, red curls, pink headscarf, flowery apron, watering can, rain boots | dreamy, kind, notices small things (smells cinnamon) | talks to plants |
 | Marigold (shopkeeper) | red hair, green dress, apron | sweet, chatty, "dear", "Hee hee!" | the Friend; slips once ("silver" key) |
-| Mr. Grimsby (Reggie Bramble, the Mayor's son) | never seen: grey coat, city shoes, black car | grey typed letters, cold and pushy; in person a quiet voice that sings his mom's song | wants the land, and his mom's bell; comes home at the festival |
+| Mr. Grimsby (Reggie Bramble, the Mayor's son) | never seen: grey coat, city shoes, black car | grey typed letters, cold and pushy; in person a quiet voice that sings his mom's song | wants the land, and his mom's bell; works for Mr. Crane; quits and comes home at the festival |
+| Mr. Crane (the boss) | an old man with silver hair, a blue three-piece suit, a white bow tie | soft and cold: "You work for ME." | wants the bell's gold; driven off at the festival; "I always come back" |
+| Rook (his driver) | a lady in goggles, long black hair | short and sharp: "The boss does not like to wait." | watches the farm from the black car, follows the Friend's lantern |
 
 ## Fair-play clues (all point to Marigold)
 
