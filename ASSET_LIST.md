@@ -37,12 +37,14 @@ Same camera angle for all: front view, slightly from above, whole building with 
 ## 4. Characters (7 people)
 
 Only Clara walks: she goes to each job you tap or fix, on foot where the ground she may walk runs all the way
-there and with a leap where it doesn't (her section in `game.js`). She's seen going the way she goes, in three of
-her sheet's four standing figures: from the side (`side2.webp`, facing right; flipped for the left), from behind
-(`back2.webp`) and from the front (`stand2.webp`). `python3 tools/cutpeople.py assets/raw/people
-assets/people/clara Clara_Everhart --views` cuts the first two. On the move each is shown in pieces, cut at the
-hips, so her legs can step (`.hero-rig` in `index.html`: a new picture of her needs those cuts set again); drawn
-walking pictures could take the place of that one day, but none are needed.
+there; where it doesn't, she vanishes where she is and pops up there (her section in `game.js`). On the map she's
+the straw-hat girl of the store icon, `assets/people/clara/strawhat.webp`, cut from the owner's picture
+`assets/raw/hero/strawhat.jpg` (on flat magenta) by `python3 tools/cutpeople.py --single
+assets/raw/hero/strawhat.jpg assets/people/clara/strawhat.webp`. She faces down and to the left; walking right,
+she's turned over. On the move she's shown in pieces, cut above her shorts and at each leg, so her legs can step
+(`rig` in `hero`, `assets.js`: a new picture of her needs those cuts measured again). Drawn walking pictures of her
+(prompt in ASSETS.md, section 7) could take the place of that one day; until then she's seen from the front
+whichever way she walks. Her cartoon-look pictures (`stand2.webp`, `side2.webp`, `back2.webp`) are kept, not used.
 
 The townsfolk stand at their doors on the town square. Their art is a **character reference** per person (a big figure on the
 left, standing figures turning round along the top, a big portrait under them; Clara's and the Mayor's in the Drive
@@ -57,7 +59,7 @@ keys those out and names their pictures `stand2.webp`, `bust2.webp` and `portrai
 
 | | Character | Standing | Waist up | Portrait |
 |---|---|---|---|---|
-| ✅ | Clara Everhart, the player (`hero`), in the cartoon look | ✅ and, for walking, ✅ from the side and ✅ from behind | (not used) | (not used) |
+| ✅ | Clara Everhart, the player (`hero`): the straw-hat girl of the store icon | ✅ (`strawhat.webp`; she walks in pieces of it) · ⬜ drawn walking pictures (optional) | (not used) | (not used) |
 | ✅ | the Village Mayor, Mayor Bramble (`mayor`), in the cartoon look | ✅ | ✅ | ✅ |
 | ✅ | Bram Goodbarrel, the rancher (`hattie`), in the cartoon look | ✅ | ✅ | ✅ |
 | ✅ | Ellis Spokewell, the carpenter (`ruby`), in the cartoon look | ✅ | ✅ | ✅ |

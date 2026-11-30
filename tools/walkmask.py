@@ -2,7 +2,10 @@
 not water, buildings, trees, fences or bales.
 
 Usage:
-    python tools/walkmask.py [preview_dir]
+    python tools/walkmask.py [preview_dir] [--only plot,plot] [--ways ways.json]
+
+--only: just those plots (their lines only). --ways: a JSON file {plot: [ways]} used
+in place of WAYS below for those plots, to try ways out before writing them in.
 
 Prints the PLOT_WALK table to paste into game.js. Each plot becomes a 100 x 100
 grid over its picture (1% across by 1% down), each cell one of:
@@ -14,11 +17,14 @@ pink on a copy of each picture there (wm_<plot>.png), to check by eye.
 The colours pick out the ground (never water, which can read as path); BLOCK
 lists, in % of the picture, the bits the colours get wrong (a fenced run, sacks
 on a barn floor, benches and barrels on a square). Add a new plot's
-PLOT_SHAPE (from game.js) to SHAPE, run it, and look at its preview. The
+PLOT_SHAPE (from game.js) to SHAPE, run it, and look at its preview. WAYS adds
+the ways she walks that the colours miss (in from the meadow, between two patches
+of ground); they show cyan on the preview. The
 pictures are the ones assets.js names, brightened (tools/brighten.py); their
 colours are judged as they were before that.
 """
 import base64
+import json
 import re
 import sys
 from collections import deque
@@ -115,6 +121,11 @@ LANES = {
         [2.5, [(53, 66), (56.5, 60.5), (60.5, 57.5), (64, 50)]],  # past the flower shop's corner, from the south road to the east road
     ],
 }
+# Ways she walks that the colours miss, so each plot's ground joins up with the meadow and the
+# dirt paths round it, and its patches with each other: each [width, points, kind] in % of the
+# picture (kind 2 path, 1 grass), run out past the picture's edge where it meets the meadow.
+# Never through a fence, wall, hedge, building, tree, water or anything standing up.
+WAYS = {}
 W = 400  # the size the colours are judged at
 
 
@@ -159,7 +170,22 @@ def big_parts(m, least):
     return keep
 
 
-def plot_mask(name):
+def draw_lanes(size, lanes, fill_of=lambda lane: 1):
+    """Lanes [width, points, ...] (in % of the picture) drawn on a grid of `size`, each with fill_of(lane)."""
+    w, hgt = size
+    img = Image.new('L', size, 0)
+    d = ImageDraw.Draw(img)
+    for lane in lanes:
+        width, pts, v = lane[0], lane[1], fill_of(lane)
+        d.line([(x / 100 * w, y / 100 * hgt) for x, y in pts], fill=v, width=round(width / 100 * w), joint='curve')
+        for x, y in pts:  # round ends
+            r = width / 200 * w
+            d.ellipse((x / 100 * w - r, y / 100 * hgt - r, x / 100 * w + r, y / 100 * hgt + r), fill=v)
+    return np.asarray(img)
+
+
+def plot_mask(name, ways=None):
+    """(colours, where she may stand, the cells, the WAYS); ways: in place of WAYS[name]."""
     ax, ay, aw, _ = SHAPE[name]
     path = re.search(rf"\b{name}: '(assets/map/plots/[^']+)'", open('assets.js').read()).group(1)
     im = Image.open(path).convert('RGBA')
@@ -192,19 +218,16 @@ def plot_mask(name):
     no = grow(np.asarray(no, bool), 2)  # with a little room round each
     stand = big_parts(stand & ~no, 30)
     if name in LANES:
-        lanes = Image.new('L', (W, hgt), 0)
-        for width, pts in LANES[name]:
-            ImageDraw.Draw(lanes).line([(x / 100 * W, y / 100 * hgt) for x, y in pts], fill=1, width=round(width / 100 * W), joint='curve')
-            for x, y in pts:  # round ends
-                r = width / 200 * W
-                ImageDraw.Draw(lanes).ellipse((x / 100 * W - r, y / 100 * hgt - r, x / 100 * W + r, y / 100 * hgt + r), fill=1)
-        stand = np.asarray(lanes, bool)
+        stand = draw_lanes((W, hgt), LANES[name]) > 0
         path = path | stand
+    way = draw_lanes((W, hgt), WAYS.get(name, []) if ways is None else ways, lambda lane: lane[2])
+    stand = stand | (way > 0)
+    path = np.where(way == 2, True, np.where(way == 1, False, path))
     # Off the picture is meadow (3), except right by water or something in the way at its edge,
     # where standing would put her in the water or the thing.
     meadow = (alpha < 0.1) & ~grow(wet | no, 4) & ~stand
     cells = np.where(stand & path, 2, np.where(stand, 1, np.where(meadow, 3, 0))).astype(np.uint8)
-    return rgb, stand, cells
+    return rgb, stand, cells, way > 0
 
 
 def grid(cells):
@@ -225,16 +248,31 @@ def pack(g):
 
 
 def main():
-    preview = sys.argv[1] if len(sys.argv) > 1 else None
+    args, only, tried = sys.argv[1:], None, {}
+    if '--only' in args:
+        i = args.index('--only')
+        only = args[i + 1].split(',')
+        del args[i:i + 2]
+    if '--ways' in args:
+        i = args.index('--ways')
+        tried = json.load(open(args[i + 1]))
+        del args[i:i + 2]
+    preview = args[0] if args else None
     lines = []
     for name in SHAPE:
-        rgb, stand, cells = plot_mask(name)
+        if only and name not in only:
+            continue
+        rgb, stand, cells, way = plot_mask(name, tried.get(name))
         lines.append(f"    {name}: '{pack(grid(cells))}',")
         if preview:
             tint = rgb.copy()
             tint[stand] = (tint[stand] * 0.4 + np.array([255, 0, 255]) * 0.6).astype(np.uint8)
+            tint[way] = (rgb[way] * 0.4 + np.array([0, 230, 255]) * 0.6).astype(np.uint8)
             Image.fromarray(tint).save(f'{preview}/wm_{name}.png')
-    print('const PLOT_WALK = {\n' + '\n'.join(lines) + '\n};')
+    if only:
+        print('\n'.join(lines))
+    else:
+        print('const PLOT_WALK = {\n' + '\n'.join(lines) + '\n};')
 
 
 if __name__ == '__main__':

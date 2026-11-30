@@ -3843,15 +3843,13 @@ function renderWorld(scene) {
 // path near the middle. From too far off to watch she turns up a short way
 // off first; with animations off, she just turns up, as she always did.
 const HERO_TALL = 90; // her height, in world units (a barn is about 250)
-const hero = { x: null, y: null, face: 1, view: 'front', walk: null, raf: 0 };
+const hero = { x: null, y: null, face: 1, walk: null, raf: 0 };
 const HERO_WALK = 250;    // world units a second at a walk (the screen is 340 across)
 const HERO_LONGEST = 2.6; // seconds: a longer way is run, to take no more than this
 const HERO_FAR = 1700;    // further than this by the way round: she turns up HERO_NEAR from the place and walks the rest
 const HERO_NEAR = 520;
 const HERO_RUSH = 700;    // a fix is starting: from within this she dashes over, from further she turns up
-const HERO_LEAP = 900;    // the furthest she leaps in one go, as the crow flies
 const HERO_STEP = [46, 80]; // a step's length at a walk and at a run, in world units
-const HERO_LEG = 42;      // her legs, in hundredths of her height (the hips are at 58% of her picture: .hero-leg in index.html)
 const HERO_FRONT = 2;     // squares of open ground she keeps in front of her feet on the way (4 where she stands: standNear)
 
 // Where she can stand on each plot (made by tools/walkmask.py): 100 x 100 cells
@@ -4048,7 +4046,7 @@ function jobWorldXY(task) {
 }
 
 function heroEl() {
-    return document.querySelector('#scene-map .hero');
+    return document.querySelector('#scene-map .hero:not(.vanishing)');
 }
 
 function addHero(ui) {
@@ -4060,19 +4058,18 @@ function addHero(ui) {
     if (hero.x === null) firstPlace();
     const el = document.createElement('div');
     el.className = 'hero';
-    // Her picture; and, shown on the move, a picture of her in pieces for each way she can be seen going
-    // (heroStride). From the front and from behind: above the hips, and each leg. From the side, where one leg
-    // hides the other: the leg twice (the far one first, under the near one), and above the hips on top.
-    const { stand, back, side, sideAspect } = ASSETS.hero;
-    const pic = (cls, src) => `<img class="${cls}" src="${src}" alt="" draggable="false">`;
-    const legs = (view, src) => `<span class="hero-rig ${view}">${pic('hero-top', src)}${pic('hero-leg', src)}${pic('hero-leg right', src)}</span>`;
-    const leg = (cls, src) => `<span class="hero-leg ${cls}">${pic('', src)}<i></i></span>`;
-    el.innerHTML = `<i class="hero-shadow"></i><span class="hero-body">${pic('hero-art', stand)}${legs('front', stand)}${back ? legs('back', back) : ''}${
-        side ? `<span class="hero-rig side" style="aspect-ratio:${sideAspect}">${leg('far', side)}${leg('near', side)}${pic('hero-top', side)}</span>` : ''}</span>`;
+    // Her picture; and, shown on the move, the same picture in pieces (above her shorts, and each leg), so her
+    // legs can step. Where it's cut is the picture's own (ASSETS.hero.rig).
+    const { stand, rig } = ASSETS.hero;
+    const pic = (cls, style = '') => `<img class="${cls}" src="${stand}" alt="" draggable="false"${style ? ` style="${style}"` : ''}>`;
+    const parts = rig ? `<span class="hero-rig">${pic('hero-top', `clip-path:${rig.top}`)}${
+        rig.legs.map((clip, i) => pic('hero-leg', `clip-path:${clip};transform-origin:${rig.hips[i]}`)).join('')}</span>` : '';
+    el.innerHTML = `<i class="hero-shadow"></i><span class="hero-body">${pic('hero-art')}${parts}</span>`;
+    el.classList.toggle('rigged', !!rig);
     ui.appendChild(el);
     placeHero(el);
     heroBody(el, 0, 0);
-    if (hero.walk) { el.dataset.view = hero.view; el.classList.add('walking'); if (!hero.raf) hero.raf = requestAnimationFrame(stepHero); } // the map was drawn again mid-stride
+    if (hero.walk) { el.classList.add('walking'); if (!hero.raf) hero.raf = requestAnimationFrame(stepHero); } // the map was drawn again mid-stride
     // A moment later: if a prop now stands where she was, she steps off it.
     setTimeout(() => {
         if (!el.isConnected || hero.walk || [1, 2].includes(walkGrid().cells[walkCell(hero.x, hero.y)])) return; // (on the move: she's on her way off it)
@@ -4300,61 +4297,64 @@ function pathTail(pts, len) {
     return pts;
 }
 
-// She goes to a place: on foot when the ground runs all the way there, with a
-// leap when it doesn't (or when the way round is much longer than the hop).
-// From too far off to watch she turns up a short way off first. With
-// animations switched off, or out of sight, she just turns up there.
+// She goes to a place: on foot when the ground runs all the way there (the long
+// way round too: she hurries), and where it doesn't she vanishes where she is and
+// pops up there. From too far off to watch she pops up a short walk away and
+// walks the rest. With animations off, or out of sight, she's simply there.
 // then: what she does on arriving. rush: she has to be there now (a fix is starting).
 function heroGo(to, { then = null, rush = false } = {}) {
     const el = heroEl();
     if (!el) return;
     const arrive = () => { if (then) then(); };
     const far = Math.hypot(to[0] - hero.x, to[1] - hero.y);
-    // Sent somewhere else mid-leap: she comes down from the height she's at, not from the ground.
-    let air = hero.walk && hero.walk.leap ? leapUp(hero.walk, Math.min(1, (performance.now() - hero.walk.t0) / (hero.walk.secs * 1000))) : 0;
     if (far <= 5) { if (hero.walk) endWalk(false); return arrive(); }
     const view = el.closest('.world-view');
-    const lively = !calm() && currentScene === 'map' && !document.hidden && !(view && view.classList.contains('far'));
-    if (!lively || (rush && far > HERO_RUSH)) {
+    if (calm() || currentScene !== 'map' || document.hidden || (view && view.classList.contains('far'))) {
         if (hero.walk) endWalk(false);
         popHero(el, to);
         return arrive();
     }
-    let way = far <= HERO_FAR ? heroPath(hero.x, hero.y, to[0], to[1]) : null, len = way ? pathLength(way) : 0;
-    if (way && len > HERO_FAR) { // too long to watch: she turns up a short walk away
-        way = pathTail(way, HERO_NEAR);
-        len = HERO_NEAR;
-        popHero(el, way[0]);
-        air = 0;
-    } else if (way && far <= HERO_LEAP && (len > far * 2.2 + 120 || (rush && len > HERO_RUSH))) way = null; // the way round is silly (or too slow for now): over she goes
-    let walk;
-    if (way) {
-        const lens = [0];
-        for (let i = 1; i < way.length; i++) lens.push(lens[i - 1] + Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1]));
-        const secs = rush ? Math.min(0.34, 0.12 + len / 2400) : Math.min(HERO_LONGEST, Math.max(0.3, len / HERO_WALK)), run = len / secs > 380;
-        // A whole number of steps, so she ends with both feet on the ground.
-        walk = { way, lens, len, secs, run, stride: len / Math.max(1, Math.round(len / HERO_STEP[+run])), dust: 0 };
-    } else {
-        // No ground to walk: a leap, from where she is or (from far off) from a short way off.
-        let from = [hero.x, hero.y], d = far;
-        if (far > HERO_LEAP) {
-            d = HERO_NEAR;
-            from = [to[0] + (hero.x - to[0]) * d / far, to[1] + (hero.y - to[1]) * d / far];
-            from = standNear(...from, false, 200) || from;
-            d = Math.hypot(to[0] - from[0], to[1] - from[1]);
-            popHero(el, from);
-            air = 0;
-        }
-        walk = { leap: true, way: [from, to], len: d, secs: rush ? 0.3 : Math.min(0.62, 0.34 + d / 2600), high: Math.min(190, Math.max(55, d * 0.24)) };
-        if (FX.app) { const r = el.getBoundingClientRect(); fxDust(r.left + r.width / 2, r.bottom - r.height * 0.06, r.width * 0.6, 2); }
+    let way = far <= (rush ? HERO_RUSH : HERO_FAR) ? heroPath(hero.x, hero.y, to[0], to[1]) : null;
+    if (way && rush && pathLength(way) > HERO_RUSH) way = null; // no time for the long way round
+    if (!way && far > HERO_FAR) {
+        // Far off: she pops up a short walk away on the place's own ground, if there's any, and walks the rest.
+        const k = HERO_NEAR / far, near = standNear(to[0] + (hero.x - to[0]) * k, to[1] + (hero.y - to[1]) * k, true, 260);
+        const rest = near && heroPath(near[0], near[1], to[0], to[1]);
+        if (rest && pathLength(rest) < HERO_NEAR * 1.8) { heroBlink(el, near); way = rest; }
     }
-    if (walk.leap) heroTurn(to[0] - walk.way[0][0], to[1] - walk.way[0][1], true); // (on foot she turns as she goes: stepHero)
-    hero.walk = { ...walk, air, fresh: true, t0: performance.now(), then: arrive };
-    el.dataset.view = hero.view;
+    if (!way) return heroBlink(el, to, arrive); // no ground to walk: she's there in a blink
+    if (pathLength(way) > HERO_FAR) { // too long to watch: she pops up a short walk away
+        way = pathTail(way, HERO_NEAR);
+        heroBlink(el, way[0]);
+    }
+    const lens = [0];
+    for (let i = 1; i < way.length; i++) lens.push(lens[i - 1] + Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1]));
+    const len = lens[lens.length - 1];
+    const secs = rush ? Math.min(0.34, 0.12 + len / 2400) : Math.min(HERO_LONGEST, Math.max(0.3, len / HERO_WALK)), run = len / secs > 380;
+    // A whole number of steps, so she ends with both feet on the ground.
+    hero.walk = { way, lens, len, secs, run, stride: len / Math.max(1, Math.round(len / HERO_STEP[+run])), dust: 0, t0: performance.now(), then: arrive };
     heroPose('stand');
     el.classList.remove('arrive');
     el.classList.add('walking');
-    if (!hero.raf) hero.raf = requestAnimationFrame(stepHero);
+    cancelAnimationFrame(hero.raf);
+    stepHero(); // her first step now: she turns the way she's going before she's seen to move
+}
+
+// She vanishes where she is (shrinking away in a puff) and pops up at `to`;
+// then: what she does there.
+function heroBlink(el, to, then = null) {
+    if (hero.walk) endWalk(false);
+    if (el.isConnected && hero.x !== null) {
+        const ghost = el.cloneNode(true);
+        ghost.classList.remove('popping', 'arrive', 'cheer', 'walking');
+        ghost.classList.add('vanishing');
+        ghost.querySelector('.emote')?.remove();
+        el.after(ghost);
+        setTimeout(() => ghost.remove(), 450);
+        if (FX.app) { const r = el.getBoundingClientRect(); fxDust(r.left + r.width / 2, r.bottom - r.height * 0.06, r.width * 0.7, 3); }
+    }
+    popHero(el, to);
+    if (then) then();
 }
 
 // How far along she is (0 to 1) at a share of the time: off gently, steady, and slowing to a stop.
@@ -4364,67 +4364,36 @@ function walkEase(u) {
 }
 
 // Her body mid-stride (steps: how many she has taken; lift: how much of a stride, 0 to 1), facing the way
-// she goes: swaying from foot to foot seen from the front or behind, leaning into it seen from the side or at
-// a run. air: still this high from a leap she was called away from, world units.
-function heroBody(el, steps, lift, air = 0) {
+// she goes: swaying from foot to foot, up a little as her feet pass, leaning into a run.
+function heroBody(el, steps, lift) {
     const body = el.querySelector('.hero-body'), shadow = el.querySelector('.hero-shadow');
     if (!body) return;
-    const w = hero.walk, run = !!(w && w.run), side = hero.view === 'side', foot = w ? Math.sin(Math.PI * steps) * lift : 0; // 1: one foot, -1: the other
-    const up = heroStride(el, foot, run) + (air / HERO_TALL) * 100;
-    const sway = side ? 0 : foot * hero.face * (run ? 4.5 : 3.2), lean = w ? hero.face * (run ? 6 : side ? 2.5 : 1.5) * lift : 0;
-    body.style.transform = `translateY(${-up}%) rotate(${sway + lean}deg) scaleX(${hero.face})`;
+    const w = hero.walk, run = !!(w && w.run), foot = w ? Math.sin(Math.PI * steps) * lift : 0; // 1: one foot, -1: the other
+    const up = heroStride(el, foot, run);
+    const sway = foot * hero.face * (run ? 4.5 : 3.2), lean = w ? hero.face * (run ? 6 : 1.5) * lift : 0;
+    // Walking, she faces the way she goes (her picture turned over for the other way); standing, she's as drawn.
+    body.style.transform = `translateY(${-up}%) rotate(${sway + lean}deg) scaleX(${w ? hero.face * (ASSETS.hero.faces || 1) : 1})`;
     if (shadow) shadow.style.scale = up > 0 ? Math.max(0.55, 1 - up / 30) : '';
 }
 
-// Her legs for one moment of a stride, in the pieces of the view she's seen in; gives back how far her body
-// rises with it (down, if less than 0), in hundredths of her height. From the front or from behind a foot lifts
-// (that leg drawn shorter, from the hip) while at a walk the other stays on the ground (it reaches down as she
-// rises); from the side her legs swing opposite ways from the hip, and she comes down a little as they spread.
-// (Walking pictures of her can take the place of all this.)
+// Her legs for one moment of a stride; gives back how far her body rises with it, in hundredths of her
+// height. A foot lifts (that leg drawn shorter, from the hip) while at a walk the other stays on the ground
+// (it reaches down as she rises); at a run both leave it. (A walking picture of her can take its place.)
 function heroStride(el, foot, run) {
-    const legs = el.querySelectorAll(`.hero-rig.${hero.view} .hero-leg`);
-    if (hero.view === 'side') {
-        const swing = foot * (run ? 27 : 18);
-        legs.forEach((leg, i) => { leg.style.transform = swing ? `rotate(${i ? -swing : swing}deg)` : ''; });
-        return -HERO_LEG * (1 - Math.cos(swing * Math.PI / 180));
-    }
-    const bob = Math.abs(foot) * (run ? 7 : 2.4), down = run ? 1 : 1 + bob / HERO_LEG, bend = run ? 0.26 : 0.2;
-    legs.forEach((leg, i) => { const long = down - Math.max(0, i ? -foot : foot) * bend; leg.style.transform = long === 1 ? '' : `scaleY(${long})`; });
+    const rig = ASSETS.hero.rig;
+    if (!rig) return Math.abs(foot) * (run ? 7 : 2.4);
+    const bob = Math.abs(foot) * (run ? 7 : 2.4), down = run ? 1 : 1 + bob / rig.leg, bend = run ? 0.26 : 0.2;
+    el.querySelectorAll('.hero-rig .hero-leg').forEach((leg, i) => {
+        const long = down - Math.max(0, i ? -foot : foot) * bend;
+        leg.style.transform = long === 1 ? '' : `scaleY(${long})`;
+    });
     return bob;
 }
 
-// The view she's seen in for the way she's heading (dx, dy, world units): from the side along most ways (she
-// faces along it), from behind going up the screen, from the front coming down it. Once in a view she keeps it
-// until her heading is well into another's (fresh: setting off, no view to keep), so a bend doesn't flick her
-// to and fro.
-function heroTurn(dx, dy, fresh = false) {
-    if (Math.hypot(dx, dy) < 14) return;
-    const steep = Math.atan2(Math.abs(dy), Math.abs(dx)) * 180 / Math.PI, edge = fresh ? 54 : hero.view === 'side' ? 62 : 46;
-    // (A view whose picture isn't there, or hasn't come down the wire yet: from the front, like her standing picture.)
-    const ready = view => { const img = heroEl() && heroEl().querySelector(`.hero-rig.${view} img`); return !!(img && img.complete && img.naturalWidth); };
-    hero.view = steep < edge && ready('side') ? 'side' : dy < 0 && ready('back') ? 'back' : 'front';
-    // Only her side picture is turned over, to face left; from the front or behind she's always the right way round.
-    hero.face = hero.view !== 'side' ? 1 : Math.abs(dx) > 6 ? (dx < 0 ? -1 : 1) : hero.face;
-}
-
-// How high she is off the ground in a leap, `u` of the way over (0 to 1), in
-// world units: the arc, and the last of the height she set off from (sent
-// somewhere else mid-leap).
-function leapUp(w, u) {
-    return 4 * u * (1 - u) * w.high + (w.air || 0) * (1 - u) ** 2;
-}
-
-// Her body in a leap: up in an arc, stretched on the way up, leaning into it
-// and then back for the landing.
-function heroLeap(el, u, w) {
-    const body = el.querySelector('.hero-body'), shadow = el.querySelector('.hero-shadow');
-    if (!body) return;
-    const up = leapUp(w, u), rise = Math.cos(Math.PI * u), side = hero.view === 'side'; // rise: 1 leaving the ground, -1 coming down
-    body.style.transform = `translateY(${-(up / HERO_TALL) * 100}%) rotate(${hero.face * (side ? 11 : 3) * rise}deg) scaleX(${hero.face}) scale(${1 - 0.05 * rise}, ${1 + 0.09 * rise})`;
-    // Her legs at the top: knees up (from the front or behind), or spread in a stride (from the side).
-    const top = Math.sin(Math.PI * u);
-    el.querySelectorAll(`.hero-rig.${hero.view} .hero-leg`).forEach((leg, i) => { leg.style.transform = side ? `rotate(${(i ? -24 : 24) * top}deg)` : `scaleY(${1 - 0.2 * top})`; });
-    if (shadow) shadow.style.scale = 1 - 0.45 * Math.min(1, up / w.high);
+// She faces the way she's heading (dx, world units across): her picture as drawn
+// one way, turned over the other.
+function heroTurn(dx) {
+    if (Math.abs(dx) > 14) hero.face = dx < 0 ? -1 : 1;
 }
 
 function stepHero() {
@@ -4433,17 +4402,6 @@ function stepHero() {
     if (!w) return;
     if (!el || currentScene !== 'map' || el.closest('.world-view.far')) return endWalk(true); // not to be seen: she's there
     const u = Math.min(1, (performance.now() - w.t0) / (w.secs * 1000));
-    if (w.leap) {
-        // Over the ground in a straight line, quick off the mark and easing down; her body does the arc.
-        const k = 1 - (1 - u) ** 1.6, [ax, ay] = w.way[0], [bx, by] = w.way[1];
-        hero.x = ax + (bx - ax) * k;
-        hero.y = ay + (by - ay) * k;
-        placeHero(el);
-        heroLeap(el, u, w);
-        if (u < 1) hero.raf = requestAnimationFrame(stepHero);
-        else endWalk(true);
-        return;
-    }
     // The point this far along the way.
     const at = d => {
         let i = 1;
@@ -4453,14 +4411,12 @@ function stepHero() {
     };
     const s = w.len * walkEase(u), ahead = at(Math.min(w.len, s + 70));
     [hero.x, hero.y] = at(s);
-    // She's seen going the way she's heading: a little ahead, so a wiggle in the way doesn't turn her to and fro.
-    heroTurn(ahead[0] - hero.x, ahead[1] - hero.y, w.fresh);
-    w.fresh = false;
-    if (el.dataset.view !== hero.view) el.dataset.view = hero.view;
+    // She faces the way she's heading: a little ahead, so a wiggle in the way doesn't turn her to and fro.
+    heroTurn(ahead[0] - hero.x);
     placeHero(el);
     // Her stride keeps time with the ground she covers; it eases in and out with her speed.
     const steps = s / w.stride;
-    heroBody(el, steps, Math.min(1, u / 0.1, (1 - u) / 0.12 + 0.25), w.air ? w.air * Math.max(0, 1 - (performance.now() - w.t0) / 170) ** 2 : 0);
+    heroBody(el, steps, Math.min(1, u / 0.1, (1 - u) / 0.12 + 0.25));
     if (w.run && FX.app && steps - w.dust > 2) { w.dust = steps; const r = el.getBoundingClientRect(); fxDust(r.left + r.width / 2, r.bottom - r.height * 0.06, r.width * 0.5, 1); }
     if (u < 1) hero.raf = requestAnimationFrame(stepHero);
     else endWalk(true);
@@ -4472,7 +4428,7 @@ function endWalk(there) {
     hero.walk = null;
     if (!w) return;
     if (there) [hero.x, hero.y] = w.way[w.way.length - 1];
-    hero.face = 1; // standing, she's her picture as it's drawn
+    hero.face = ASSETS.hero.faces || 1; // standing, she's her picture as it's drawn
     if (el) {
         placeHero(el);
         heroBody(el, 0, 0);
@@ -4480,7 +4436,6 @@ function endWalk(there) {
         if (there) {
             void el.offsetWidth;
             el.classList.add('arrive');
-            if (w.leap && FX.app && currentScene === 'map') { const r = el.getBoundingClientRect(); fxDust(r.left + r.width / 2, r.bottom - r.height * 0.06, r.width * 0.7, 3); }
         }
     }
     if (there) w.then();
@@ -6186,9 +6141,31 @@ function currentChapter() {
 }
 
 // Plays speech bubbles one after another. The last one can carry extra HTML.
+// --- NIGHT ---
+// The story's nights fall on the map too: a storybook line "That night, ..." (or a
+// midnight) darkens the map behind the story card, Clara's lantern lit; "In the
+// morning" brings the day back. A night still on when the story card closes stays
+// a little while on the map, then the sun comes up.
+const NIGHT_LINGER = 20000;
+let nightTimer = 0;
+
+function setNight(on) {
+    clearTimeout(nightTimer);
+    nightTimer = 0;
+    document.body.classList.toggle('night', on);
+}
+
+// Every second (from syncStory): once the card is closed, the night's last while.
+function nightTick() {
+    if (nightTimer || !dialogEl.hidden || !document.body.classList.contains('night')) return;
+    nightTimer = setTimeout(() => setNight(false), NIGHT_LINGER);
+}
+
 function playScene(title, lines, extra = '', then = null) {
     if (typeof lines === 'function') lines = lines();
     const [who, text, answer, sign] = lines[0];
+    if (who === 'narrator' && /\b(that night|midnight)\b/i.test(text)) setNight(true);
+    else if (who === 'narrator' && /\bmorning\b/i.test(text)) setNight(false);
     const last = lines.length === 1;
     const book = ASSETS.story || {};
     let art, round = false, words;
@@ -6390,6 +6367,7 @@ function playChapter(i) {
 // Every second: the first daily gift after the tutorial, then (on the map, with
 // no dialog open) a new day's bubble or the ending.
 function syncStory() {
+    nightTick();
     // The first job's scene plays before the tutorial's last word, right after that job.
     const lastWord = !tutorial.done && TUTORIAL[tutorial.step]?.id === 'onward';
     if ((!tutorial.done && !lastWord) || !dialogEl.hidden || Date.now() < storyHoldUntil) return;

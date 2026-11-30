@@ -1,6 +1,7 @@
 """Cuts each person's pictures for the game out of their art (assets/raw/people/).
 
     python3 tools/cutpeople.py <raw_dir> <out_dir> <Name_Prefix> [--views]
+    python3 tools/cutpeople.py --single <picture> <out.webp>
 
 From <Name_Prefix>_Character_Reference.png (a sheet on plain paper: a big figure
 on the left, four standing figures turning round along the top, a big portrait
@@ -18,6 +19,10 @@ cartoon look) is keyed out by colour instead, edges and all, like tools/cutprops
 its pictures are stand2.webp, bust2.webp and portrait2.webp (new names, as players'
 phones keep pictures for good), its portrait on cream, and its waist lower (the
 cartoon cast has big heads).
+
+With --single it cuts one standing figure off a picture on flat magenta (not a sheet):
+the farmer's own picture, kept as she was drawn (straw hat and all), 420 tall like
+stand2.webp. It prints her aspect for assets.js.
 
 With --views it writes only the third and fourth standing figures of a magenta sheet,
 side2.webp (from the side, facing right) and back2.webp (from behind), at the standing
@@ -186,7 +191,22 @@ def bust_of(fig, waist=WAIST):
     return top.crop(top.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox())
 
 
+def single(path, out):
+    """One figure on flat magenta: off its background, 420 tall."""
+    img = Image.open(path).convert('RGB')
+    paper = paper_of(img)
+    if not keyed(paper):
+        sys.exit(f'{path}: the background is not flat magenta')
+    box = max(figures(img, paper), key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
+    fig = cut_keyed(img, box, paper)
+    fig = fig.resize((round(fig.width * 420 / fig.height), 420), Image.LANCZOS)
+    save(fig, out)
+    print(f'  aspect {fig.width}/{fig.height}')
+
+
 def main():
+    if sys.argv[1] == '--single':
+        return single(sys.argv[2], sys.argv[3])
     raw, out, name = sys.argv[1:4]
     os.makedirs(out, exist_ok=True)
     ref = os.path.join(raw, name + '_Character_Reference.png')

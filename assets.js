@@ -126,15 +126,21 @@ const ASSETS = {
     },
     // Plot props, by name: transparent pictures cut from the sheets in assets/raw/plots/.
 
-    // Clara, the player, standing, facing you (on the map, where she's working); aspect is the
-    // picture's width over its height. The cast's pictures (here and below: stand, bust and
-    // face) are cut by tools/cutpeople.py from the art in the Drive folder "characters for
-    // merge keeper".
-    // side and back: she walks in them (from the side she faces right; cutpeople.py --views).
-    // Her walk cuts these pictures' legs loose at the hips: when one changes, set .hero-top and
-    // .hero-leg in index.html, and HERO_LEG in game.js, to the new one.
-    hero: { name: 'Clara Everhart', stand: 'assets/people/clara/stand2.webp', aspect: 186 / 420,
-        side: 'assets/people/clara/side2.webp', sideAspect: 130 / 419, back: 'assets/people/clara/back2.webp' },
+    // Clara, the player, on the map where she's working: the straw-hat girl of the store icon
+    // (assets/raw/hero/strawhat.jpg, cut by tools/cutpeople.py --single); aspect is the picture's
+    // width over its height. She faces down and to the left (faces: -1): walking right, she's
+    // turned over. The rest of the cast's pictures (below: stand, bust and face) are cut by
+    // tools/cutpeople.py from the art in the Drive folder "characters for merge keeper".
+    // rig: where her walk cuts the picture, in its own width and height (CSS clip-paths): above
+    // her shorts (top, a little over the legs so no seam shows) and each leg, which steps from its
+    // hip; leg: a leg's length, in hundredths of her height. A new picture needs these measured again.
+    hero: { name: 'Clara Everhart', stand: 'assets/people/clara/strawhat.webp', aspect: 238 / 420, faces: -1,
+        rig: {
+            top: 'polygon(0 0, 100% 0, 100% 76.5%, 57% 76.5%, 57% 78.5%, 0 78.5%)',
+            legs: ['polygon(0 77.5%, 55.5% 77.5%, 54% 80%, 52.5% 84%, 52.5% 100%, 0 100%)',
+                'polygon(56% 75.5%, 100% 75.5%, 100% 100%, 52.5% 100%, 52.5% 84%, 54% 80%, 55.5% 77.5%, 56% 77.5%)'],
+            hips: ['46.5% 77.5%', '61.5% 75.5%'], leg: 22,
+        } },
 
     // The sparkle layer's pictures (see THE SPARKLE LAYER in game.js), cut from
     // assets/raw/fx/sheet.jpg (light on black) by tools/cutfx.py, which turns the black

@@ -297,6 +297,20 @@ Then the sheet's eight, left to right, top row first:
 
 The props' names, in the same order, are in ASSET_LIST.md (12b, Plot props still to make).
 
+### Clara walking (optional)
+
+On the map Clara is the straw-hat girl of the store icon (`assets/raw/hero/strawhat.jpg`), seen from the front
+whichever way she walks. Walking loops of her would let her be seen from the side and from behind. Attach
+`assets/raw/hero/strawhat.jpg` and ask for three short videos with this prompt, changing the last line for each:
+
+> Use the attached picture as the exact character: the young farmer girl with the wide straw hat with a red band
+> and a sunflower, auburn hair in a long braid over one shoulder, a pink gingham neckerchief, a cream puff-sleeved
+> blouse, blue denim overall shorts and short brown boots. Same face, same outfit, same colours, same hand-painted
+> cartoon look. A seamless looping walk cycle, 2 seconds long: she walks on the spot (she doesn't move across the
+> frame), her whole body always in the frame, the camera perfectly still. Flat solid magenta background (#F509F1)
+> everywhere: no ground, no shadow, nothing else, and no magenta on her.
+> Seen from the side, walking to the right. / Seen from behind, walking away from us. / Walking towards us.
+
 ### The cast in the plots' cartoon look (7 people)
 
 Attach two pictures: a plot for the style (`assets/raw/plots/barnyard.webp`), and the person's current reference
@@ -318,7 +332,8 @@ Mira_Quayle, Mae_Bloombarrow, Marigold) and run `python3 tools/cutpeople.py asse
 
 - ✅ **Clara Everhart**, the young farmer (the player): long wavy blonde hair in a side braid, a red vest over a cream
   long-sleeved shirt buttoned up to the collar, dark green work trousers, brown lace-up boots, a leather tool belt with
-  work gloves and a small brass key.
+  work gloves and a small brass key. (Since November 2026 the map shows her as the straw-hat girl of the store icon
+  instead: see "Clara walking" below.)
 - ✅ **Mayor Bramble**, the village mayor: a friendly middle-aged man with short wavy grey-black hair and a warm smile,
   cream shirt with rolled sleeves, sage-green waistcoat with a gold pocket-watch chain, burgundy tie, brown trousers
   and shoes.
