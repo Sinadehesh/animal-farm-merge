@@ -98,7 +98,9 @@ rewarded ad unit `ca-app-pub-1454905177805714/6296962299` (in `monetize.js`, `MO
 your own phone; the store build shows real ones. In AdMob, publish a GDPR consent message (Privacy & messaging) so
 players in Europe get the consent form, and link the app to Google Play once it is public. **The message has to
 exist:** the game asks Google's consent step before anything else, and with no message that step reports an
-error, so the game shows no ads and sends no analytics, to anyone.
+error. Since 1.0.18 the game then asks Google's consent SDK itself whether ads may be asked for (it says yes when
+no message is set up) and goes on, without personalised ads, and sends no analytics; it tries the step again
+later (and whenever the game comes back on screen). Up to 1.0.17 that error meant no ads at all, to anyone.
 
 **AdMob has to be able to verify the app, or it runs no ads** (it says the app's details don't match):
 - Play Console → **Grow users → Store presence → Store settings → Store listing contact details → Website**:
@@ -240,6 +242,7 @@ and after *Ad privacy choices* in ⚙️ Settings.
 | `ad_not_ready` | an ad was asked for (the Well, an Ad Bubble, a chest) while none was loaded; the player is told to try again | `place`, `level` |
 | `ad_show_failed` | a loaded ad wouldn't play | `place`, `code` (AdMob's) |
 | `ad_load_failed` | AdMob had no ad to give; the game asks again, waiting longer each time | `code` (3: no ad to give right now, usual for a new app; 2: the network; 0: AdMob's side) |
+| `ad_start_failed` | the ads couldn't start: Google's consent step or AdMob's start failed, or ads aren't allowed yet; the game tries again later (sent only where analytics are allowed) | `step` (`consent`, `form` or `initialize`), `why` (the error) |
 | `reminder_ask`, `_yes`, `_no`, `_allowed`, `_denied`, `_off` | the reminder question and its answers | `why`, `level` |
 | `reminder_open_energy`, `_chest`, `_gift`, `_fair`, `_story`, `_miss` | a reminder was tapped | |
 | `rate_ask` | the rating card was asked for | `jobs`, `level` |

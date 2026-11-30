@@ -442,13 +442,15 @@ const SalesAds = (() => {
     }
 
     let allowed = false, loaded = false, loading = false, wait = 30000, loadedAt = 0;
-    let current = null; // { onReward, onDone, onFail, rewarded, failed } while one plays
+    let starting = false, startWait = 30000, startTimer = 0, listening = false;
+    let personal = true; // false: Google's consent step gave no answer, so ads are asked for without personalisation
+    let current = null; // { onReward, onDone, onFail, rewarded, failed, at } while one plays
     const STALE = 55 * 60000; // AdMob lets a loaded rewarded ad play within an hour: older ones are loaded again
     const paid = [];    // US$ per 1,000 views of the last few ads, from AdMob
     function load() {
         if (!AdMob || !allowed || loaded || loading) return;
         loading = true;
-        AdMob.prepareRewardVideoAd({ adId: cfg.rewarded, isTesting: !!window.ADMOB_TEST, npa: MONETIZE.childDirected })
+        AdMob.prepareRewardVideoAd({ adId: cfg.rewarded, isTesting: !!window.ADMOB_TEST, npa: MONETIZE.childDirected || !personal })
             .then(() => {
                 loaded = true; loadedAt = Date.now(); wait = 30000;
                 if (ads.onReady) { try { ads.onReady(); } catch (e) { /* the game's redraw must never stop the ads */ } }
@@ -475,28 +477,79 @@ const SalesAds = (() => {
         ads.consent = info.status;
         if (ads.onConsent) { try { ads.onConsent(info.status); } catch (e) { /* analytics must never break the ads */ } }
     }
-    async function start() {
-        if (!AdMob) return;
-        try {
-            let info = await AdMob.requestConsentInfo();
-            if (info.isConsentFormAvailable && info.status === 'REQUIRED') info = await AdMob.showConsentForm();
-            ads.privacyOptions = info.privacyOptionsRequirementStatus === 'REQUIRED';
-            answered(info);
-            if (!info.canRequestAds) return;
-            await AdMob.initialize({ tagForChildDirectedTreatment: MONETIZE.childDirected, maxAdContentRating: cfg.maxRating });
-            AdMob.addListener('onRewardedVideoAdReward', () => { if (current) current.rewarded = true; });
-            AdMob.addListener('onRewardedVideoAdDismissed', finish);
-            AdMob.addListener('onRewardedVideoAdFailedToShow', e => { if (current) current.failed = String(e && (e.code ?? e.message) || '?').slice(0, 40); finish(); });
-            AdMob.addListener('onRewardedVideoAdImpression', v => {
-                if (v && v.currencyCode === 'USD' && v.valueMicros > 0) {
-                    paid.push(v.valueMicros / 1000); // micros per view -> US$ per 1,000 views
-                    if (paid.length > 10) paid.shift();
-                }
-            });
-            allowed = true;
-            load();
-        } catch (e) { /* no ads this time */ }
+    const errText = e => String((e && (e.code ?? e.message)) || e || '?').slice(0, 80);
+    // Google's own answer to "may ads be asked for?" when its consent step fails (the app's
+    // ConsentMode plugin asks Google's consent SDK, which remembers the last answer and says yes
+    // where no privacy message is set up in AdMob). Where that can't be asked, the SDK's own
+    // "no message set up" error ("Publisher misconfiguration") is taken as the same yes.
+    async function askGoogle(e) {
+        const CM = window.Capacitor.Plugins && window.Capacitor.Plugins.ConsentMode;
+        if (CM && CM.canRequestAds) {
+            try {
+                const r = await CM.canRequestAds();
+                return { can: !!(r && r.canRequestAds), status: ['UNKNOWN', 'NOT_REQUIRED', 'REQUIRED', 'OBTAINED'][r && r.status] || 'UNKNOWN' };
+            } catch (err) { /* no answer: below */ }
+        }
+        return { can: /misconfiguration/i.test(errText(e)), status: 'UNKNOWN' };
     }
+    // Google's consent step (its form, where the law asks for one), then AdMob. A step that
+    // fails is tried again (in 30 s, then less often, and when the game comes back on screen):
+    // one bad moment at the start never means no ads for the rest of the day.
+    async function start() {
+        if (!AdMob || allowed || starting) return;
+        starting = true;
+        clearTimeout(startTimer);
+        let step = 'consent';
+        try {
+            let info;
+            try {
+                info = await AdMob.requestConsentInfo();
+                if (info.status === 'REQUIRED' && info.isConsentFormAvailable) {
+                    step = 'form';
+                    // A form that won't show: Google says to look at the answer again.
+                    info = await AdMob.showConsentForm().catch(() => AdMob.requestConsentInfo());
+                }
+                personal = true;
+            } catch (e) {
+                const google = await askGoogle(e);
+                console.warn('Ads: the consent step failed:', errText(e), '- may ask for ads:', google.can);
+                if (!google.can) throw e;
+                info = { status: google.status, canRequestAds: true, privacyOptionsRequirementStatus: 'UNKNOWN' };
+                personal = false;
+            }
+            if (info.privacyOptionsRequirementStatus !== 'UNKNOWN') ads.privacyOptions = info.privacyOptionsRequirementStatus === 'REQUIRED';
+            answered(info);
+            if (!info.canRequestAds) throw new Error(`not allowed yet (${info.status}${info.isConsentFormAvailable === false ? ', no form' : ''})`);
+            step = 'initialize';
+            await AdMob.initialize({ tagForChildDirectedTreatment: MONETIZE.childDirected, maxAdContentRating: cfg.maxRating });
+            if (!listening) {
+                listening = true;
+                AdMob.addListener('onRewardedVideoAdReward', () => { if (current) current.rewarded = true; });
+                AdMob.addListener('onRewardedVideoAdDismissed', finish);
+                AdMob.addListener('onRewardedVideoAdFailedToShow', e => { if (current) current.failed = String(e && (e.code ?? e.message) || '?').slice(0, 40); finish(); });
+                AdMob.addListener('onRewardedVideoAdImpression', v => {
+                    if (v && v.currencyCode === 'USD' && v.valueMicros > 0) {
+                        paid.push(v.valueMicros / 1000); // micros per view -> US$ per 1,000 views
+                        if (paid.length > 10) paid.shift();
+                    }
+                });
+            }
+            allowed = true;
+            startWait = 30000;
+            ads.why = '';
+            if (ads.onReady) { try { ads.onReady(); } catch (e) { /* the game's redraw must never stop the ads */ } } // the Wishing Well's sign shows
+            load();
+        } catch (e) {
+            ads.why = `${step}: ${errText(e)}`;
+            console.warn('Ads: not started:', ads.why);
+            MONETIZE.onEvent && MONETIZE.onEvent('ad_start_failed', { step, why: ads.why.slice(0, 100) });
+            startTimer = setTimeout(start, startWait);
+            startWait = Math.min(startWait * 2, 15 * 60000);
+        } finally {
+            starting = false;
+        }
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !allowed) start(); });
     setTimeout(start, 1500);
 
     ads.ready = () => {
@@ -507,10 +560,11 @@ const SalesAds = (() => {
     ads.load = load;
     ads.ecpm = () => (paid.length ? paid.reduce((a, b) => a + b, 0) / paid.length : going());
     ads.show = (onReward, onDone, onFail) => {
+        if (current && Date.now() - current.at > 5 * 60000) { current = null; ads.playing = false; } // one that never said it closed
         if (current) return; // one is playing already
         if (!ads.ready()) { load(); if (onFail) onFail('not_ready'); if (onDone) onDone(); return; }
         loaded = false;
-        current = { onReward, onDone, onFail, rewarded: false, failed: null };
+        current = { onReward, onDone, onFail, rewarded: false, failed: null, at: Date.now() };
         ads.playing = true;
         AdMob.showRewardVideoAd().catch(e => { if (current) current.failed = current.failed || String(e && (e.code ?? e.message) || '?').slice(0, 40); finish(); });
     };

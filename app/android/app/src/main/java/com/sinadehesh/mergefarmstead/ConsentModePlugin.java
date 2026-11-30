@@ -7,6 +7,8 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.ump.ConsentInformation;
+import com.google.android.ump.UserMessagingPlatform;
 
 /**
  * What the game reads before it turns Google Analytics on: whether this build has
@@ -22,6 +24,13 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  * 0 = no value yet, 1 = granted, 2 = denied, 3 = consent mode doesn't apply to this
  * user, 4 = not configured (Privacy & messaging in AdMob).
  * See https://developers.google.com/funding-choices/fc-sdks#consent_mode_basic_mode_support
+ *
+ * canRequestAds: Google's own answer, from the UMP SDK, to "may this app ask for ads?",
+ * for when the consent step fails. The AdMob plugin then gives only the error, but Google
+ * says to ask this: it carries the last session's answer, and it is true when the app has
+ * no privacy message set up in AdMob (UMP 3.0.0 and later). status: 0 not known, 1 no need
+ * to ask, 2 to be asked, 3 asked.
+ * See https://developers.google.com/admob/android/privacy
  */
 @CapacitorPlugin(name = "ConsentMode")
 public class ConsentModePlugin extends Plugin {
@@ -41,6 +50,20 @@ public class ConsentModePlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("analytics", analytics);
         result.put("values", values == null ? "" : values);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void canRequestAds(PluginCall call) {
+        JSObject result = new JSObject();
+        try {
+            ConsentInformation info = UserMessagingPlatform.getConsentInformation(getContext());
+            result.put("canRequestAds", info.canRequestAds());
+            result.put("status", info.getConsentStatus());
+        } catch (Exception e) {
+            result.put("canRequestAds", false); // no answer: no ads
+            result.put("status", 0);
+        }
         call.resolve(result);
     }
 }
