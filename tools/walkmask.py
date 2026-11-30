@@ -171,6 +171,12 @@ WAYS = {
         [3.5, [(36.8, 49.5), (38.3, 52.3), (38.95, 53.7), (39.7, 56), (40.6, 59.5)], 2],  # through the grass gap between the last lavender bush and the flower pot at the mill's base, onto the dirt path at the door (narrow: it brushes the lavender's tips; the only way between the left yard and the front)
         [3.5, [(70.45, 61), (70.6, 63.8), (70.65, 66.2), (70.8, 68.4)], 2],  # down the painted dirt path between the hay cart's back and the lavender bush, to the grass at the lower-right edge
     ],
+    'lilypond': [
+        [4.5, [(22.5, 40), (16, 37)], 1],  # left way out: from the sandy patch by the irises over the open lawn and the plain grass edge to the meadow
+        [4.5, [(85, 47.5), (91, 41.5)], 1],  # right way out: from below the bridge's right end over the lawn verge to the meadow
+        [4.5, [(85, 50), (84.5, 55.5), (81.5, 61)], 2],  # the dirt ring path's bend from its right arm into its lower arm (the colours broke it there)
+        [4, [(45, 86), (44.5, 93)], 1],  # from the bottom dirt path, a step over the grass verge to the meadow below
+    ],
 }
 W = 400  # the size the colours are judged at
 
