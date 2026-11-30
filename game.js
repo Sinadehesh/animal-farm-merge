@@ -5450,7 +5450,7 @@ function jobsOf(...lands) {
 // everyone home. The night of the storm it vanished, the families left, and
 // they say they'll come back when it rings again. Mr. Grimsby (Grimsby Land
 // Co., only ever seen as a grey coat, big city shoes and a black car) wants the
-// valley for a parking lot and the bell for its gold.
+// valley for a parking lot, and the bell.
 // The truth, told fairly: Marigold, the shopkeeper, is the secret Bell Keeper.
 // She hid the bell in the Town Hall tower from Grimsby, dropped its key in the
 // hen house as she ran, and, watched day and night, leaves notes for the one
@@ -5460,13 +5460,20 @@ function jobsOf(...lands) {
 // herrings each get cleared (Mira's lantern, Mae's tiny feet, the Mayor's
 // nerves, Ellis's rope). You guess who the Friend is, twice; guessing right pays.
 // Around it, three soap-opera threads, each with a secret, a fight and a payoff:
-// Mr. Grimsby is the Mayor's son, Reggie, who left for the big city after a
-// fight twenty years ago (the R scarf, the toy bell, the oak, then the letter
-// that blows out of the Mayor's coat at the windmill; he comes home at the
-// festival). Bram, broke after the storm, nearly sells his ranch to Grimsby (he
+// Mr. Grimsby is the Mayor's son, Reggie. Twenty years ago his mom, June, got
+// sick and died; the bell called everyone home but her, and when Reggie rang it
+// for her, his dad shouted "You will never be anything!" He left that night
+// (the R scarf, the toy bell, the oak, then the letter that blows out of the
+// Mayor's coat at the windmill); June's bell song ("Ding, dong, the day is done.
+// Come home, come home, everyone.") brings him home at the festival, and father
+// and son ring the bell together. Bram, broke after the storm, nearly sells his ranch to Grimsby (he
 // owns up and tears up the deal once his ranch is fixed). And Ellis and Mira
 // bicker because they like each other (Mae reads his note "To M." as Marigold,
-// finds her mistake on the boat dock, and he asks Mira to dance there). Each
+// finds her mistake on the boat dock, and he asks Mira to dance there). The
+// Friend's four notes grow more frightened as Grimsby closes in: shaky, then
+// blurred by tears with a warning that someone in Sunnyvale is lying (it points
+// at Bram and the Mayor until both own up), then torn off mid-word, then half
+// burnt. The story's nights fall on the map too (setNight). Each
 // chapter opens on a scene and ends on a cliffhanger; the end teases the Silver
 // Bell. Where jobs can come in another order, a scene checks what has happened.
 
@@ -5483,9 +5490,10 @@ const CHAPTERS = [
     { title: 'A Note in the Planks', scene: [['mayor', 'Welcome to Sunnyvale!']], jobs: jobsIn('barnyard'), // the opening tells chapter 1
       end: [['narrator', 'That night, you walk past the Mayor\'s window.'],
           ['narrator', 'He sits alone with an old photo. It shows a little boy with a toy bell.'],
+          ['narrator', 'A smiling lady hugs the boy. The Mayor softly touches her face.'],
           ['mayor', 'Twenty years... Where are you now, my boy?'],
           ['narrator', 'Then he sees you. He hides the photo and shuts the curtains!'],
-          ['narrator', 'Who is the boy in the photo? To be continued...', 'Next chapter!']],
+          ['narrator', 'Who are the lady and the boy? To be continued...', 'Next chapter!']],
       endRecap: 'The Mayor has a secret photo of a little boy with a toy bell.' },
     { title: 'The Silver Key',
       scene: [['narrator', 'That night, the hens wake up. Bok, bok, BOK!'],
@@ -5497,7 +5505,8 @@ const CHAPTERS = [
           ['narrator', 'A long black car stops at the gate. A man in a grey coat gets out.'],
           ['narrator', 'And Bram walks out to meet him!'],
           ['narrator', 'They shake hands. The man gives Bram a fat envelope.'],
-          ['narrator', 'Is Bram selling his ranch?! To be continued...', 'Next chapter!']],
+          ['narrator', 'Bram hides it in his pocket. He looks all around. Did anyone see?'],
+          ['narrator', 'Is Bram selling his ranch? Is he lying to you? To be continued...', 'Next chapter!']],
       endRecap: 'Bram met the man in the grey coat at night. Is he selling his ranch?' },
     { title: 'The Big Wheel',
       scene: [['narrator', 'The next morning, Bram will not look at you.'],
@@ -5510,6 +5519,9 @@ const CHAPTERS = [
       jobs: jobsOf('farm', 'hay'),
       end: [['narrator', 'That night, the black car parks under the Town Hall tower.'],
           ['narrator', 'The man in the grey coat looks up at the empty bell spot for a long, long time.'],
+          ['narrator', 'Then, very softly, he sings.'],
+          ['stranger', 'Ding, dong, the day is done. Come home, come home, everyone...'],
+          ['stranger', 'I miss you, Mom.'],
           ['stranger', 'I\'m coming home, Dad. My way.'],
           ['narrator', 'What does he mean? To be continued...', 'Next chapter!']],
       endRecap: 'At night, Reggie stood under the empty bell tower: "I\'m coming home, Dad. My way."' },
@@ -5525,6 +5537,7 @@ const CHAPTERS = [
           ['narrator', 'The Mayor opens it. A tall man in a grey coat stands in the rain.'],
           ['stranger', 'Hello, Dad.'],
           ['mayor', 'Reggie...?'],
+          ['stranger', 'You never said Mom\'s name again, Dad. Not once.'],
           ['narrator', 'The door closes. What will they say? To be continued...', 'Next chapter!']],
       endRecap: 'Reggie knocked on the Mayor\'s door in the rain: "Hello, Dad."' },
     { title: 'The Golden Bell',
@@ -5552,7 +5565,9 @@ function guessLine(question, then = 'We\'ll see!') {
 
 const STORY_END = [['narrator', 'Every barn, field and pond is fixed.'],
     ['mayor', 'Sunnyvale is the happiest town in the valley again. And my son is home.'],
+    ['narrator', 'Reggie says sorry for scaring Marigold. She gives him a cinnamon bun.'],
     ['shopkeeper', 'And every night, the Golden Bell rings for you, dear.'],
+    ['narrator', 'Reggie and his dad ring it together. They sing his mom\'s song.'],
     ['finn', 'Now... about that Silver Bell.', 'Tell me more!']];
 
 // A little scene when a whole land is back, played after its reward.
@@ -5595,10 +5610,11 @@ const STORY_BEATS = {
     barn1: [['ruby', 'Hi! I\'m Ellis. I fix stuff. Nice work, newbie!'],
         ['ruby', 'Hey... what\'s that under the planks?'],
         ['narrator', 'A rolled-up note, closed with green wax. The wax is shaped like a tiny bell.'],
-        ['note', 'Welcome, farmer. The Golden Bell is safe, but hidden. Fix the farm and follow my notes.'],
-        ['ruby', 'A note about the bell?! Who wrote this?', [
+        ['note', 'Welcome, farmer. The Golden Bell is safe, but hidden. Fix the farm and follow my notes.', null, ''],
+        ['note', 'Please hurry. He is watching me.'],
+        ['ruby', 'Who is watching? And who wrote this?', [
             { label: 'I\'ll find out!', reply: [['ruby', 'Ha! I like you already.']] },
-            { label: 'Spooky...', reply: [['ruby', 'Spooky? Nah. Exciting!']] }]]],
+            { label: 'Spooky...', reply: [['ruby', 'Spooky? A bit. So let\'s hurry!']] }]]],
     barn2: [['hattie', 'Howdy, partner! I\'m Bram. I look after the animals.'],
         ['hattie', 'My hens ran off the night of the storm. Something gave them a big scare.'],
         ['hattie', 'Animals don\'t lie. Somebody was out here that night.', 'Who?']],
@@ -5656,8 +5672,10 @@ const STORY_BEATS = {
             { label: 'What did it say?', reply: [['mayor', 'Nothing! Old news. Very, very old news.']] }]]],
     barn41: [['shopkeeper', 'Mayor, dear. Any word from... him?'],
         ['mayor', 'Not one word, Marigold. Not in twenty years.'],
+        ['shopkeeper', 'Twenty years. Ever since June got sick...'],
+        ['mayor', 'Shh! Please, Marigold. It still hurts to hear her name.'],
         ['narrator', 'They both go quiet. Then they see you, and smile too big.'],
-        ['shopkeeper', 'Cinnamon buns, anyone? Hee hee!', 'From who?!']],
+        ['shopkeeper', 'Cinnamon buns, anyone? Hee hee!', 'Who is June?!']],
     barn44: [['narrator', 'Bram gets a grey letter too.'],
         ['letter', 'Dear Bram, I know about your money trouble. Sell me your ranch, and it all goes away.'],
         ['narrator', 'Bram reads it twice. Then he puts it in his pocket. He does not throw it away...', 'Uh-oh.']],
@@ -5670,9 +5688,12 @@ const STORY_BEATS = {
         ['hattie', 'And you\'re smiling in the picture! Ha!'],
         ['ruby', 'I was smiling at the pond. It was a nice pond.', 'Sure, Ellis.']],
     big5: [['narrator', 'One jar has no jam. It has a note, with the same green wax!'],
-        ['note', 'Well done. Next, find the big wheel the wind turns. And watch out for the man in the grey coat.'],
+        ['narrator', 'The ink is blurry from little round drops. Was the Friend crying?'],
+        ['note', 'Find the big wheel the wind turns. Watch out for the grey coat.', null, ''],
+        ['note', 'Be careful. Someone in Sunnyvale is lying to you.'],
         ['ruby', 'Grey coat... big city shoes... That\'s Grimsby!'],
-        ['ruby', 'And a big wheel the wind turns? The old windmill!', 'To the windmill!']],
+        ['ruby', 'And a big wheel the wind turns? The old windmill!'],
+        ['narrator', 'But who is lying? Bram looks at his boots. The Mayor looks away.', 'Uh-oh...']],
     barn52: [['narrator', 'Under the creaky board is a tiny toy bell. Two letters are carved on it: R.B.'],
         ['mayor', 'WHERE did you find that?!'],
         ['narrator', 'The Mayor takes the bell with shaking hands. He holds it close.'],
@@ -5769,8 +5790,10 @@ const STORY_BEATS = {
         ['narrator', '...and a long black car follows it, with its lights off.'],
         ['ruby', 'Grimsby is following our Friend! We have to hurry!', 'Hurry!']],
     hay6: [['narrator', 'The sails turn round and round. Whoosh!'],
-        ['narrator', 'A note floats down from the top and lands at your feet.'],
-        ['note', 'Good work! The one who fishes knows the old Bell Keeper story. Ask her. Quietly!'],
+        ['narrator', 'A note floats down from the top. It is torn and crumpled.'],
+        ['note', 'The one who fishes knows the old Bell Keeper story. Ask her. Quietly!', null, ''],
+        ['note', 'Hurry. He is right behind...', null, ''],
+        ['narrator', 'The words end in a wobbly scribble. Is our Friend safe?'],
         ['mayor', 'The one who fishes... that\'s Mira! Is Mira in on this?', 'Let\'s ask Mira!']],
     // Chapter 4: Fog Over Town
     fert1: [['poppy', 'Leaves and mud! This is where good gardens begin.']],
@@ -5785,7 +5808,9 @@ const STORY_BEATS = {
     town1: [['mayor', 'The fog is lifting! I can see my town again!'],
         ['narrator', 'The whole town is in the square. They all look at the Mayor.'],
         ['mayor', 'It\'s true. Mr. Grimsby is my son. His real name is Reggie Bramble.'],
-        ['mayor', 'Twenty years ago, we had a big fight. I said he would never be anything.'],
+        ['mayor', 'Twenty years ago, my wife June got very sick, and she died.'],
+        ['mayor', 'The bell called everyone home... but not June. It made me so sad.'],
+        ['mayor', 'Then Reggie rang it for her. I shouted, "You will never be anything!"'],
         ['mayor', 'He left that night. He never came back... until the storm.'],
         ['shopkeeper', 'Oh, Mayor. You poor dear.'],
         ['narrator', 'Up in the tower, the bell spot is empty. Big city shoe prints stop at a broken stair.'],
@@ -5802,6 +5827,7 @@ const STORY_BEATS = {
         ['narrator', 'On his bench sits a little wooden heart. One letter is carved on it: M.', 'M?']],
     town3: [['hattie', 'Home sweet home! My ranch looks better than ever.'],
         ['hattie', 'Partner... everyone... I have to tell you something.'],
+        ['hattie', 'The note said someone was lying. The Mayor wasn\'t the only one.'],
         ['hattie', 'I almost sold the ranch to Grimsby. I was so scared. I had no money for feed.'],
         ['narrator', 'Bram pulls out the fat envelope. Inside is a paper that says SOLD. It just needs his name.'],
         ['hattie', 'But look at my ranch now. You all fixed it. How could I sell it?', [
@@ -5820,7 +5846,8 @@ const STORY_BEATS = {
         ? [['shopkeeper', 'I remember Reggie when he was little, dear.'],
             ['shopkeeper', 'Every night, his dad lifted him up to ring the Golden Bell.'],
             ['shopkeeper', 'He loved that bell more than anyone in town.'],
-            ['narrator', 'Marigold looks up at the empty tower. Her eyes are wet.', 'Poor Reggie...']]
+            ['shopkeeper', 'And his mom, June, sang to it. She was my best friend.'],
+            ['narrator', 'Marigold looks up at the tower. Her eyes are wet.', 'Poor Reggie...']]
         : [['shopkeeper', 'Our compost goes to every garden in town now, dear.'],
             ['shopkeeper', 'Sunnyvale is coming back to life. Little by little.', 'Yay!']]),
     fert21: [['hattie', 'It\'s so dark in here!'], ['ruby', 'Scared of the dark, cowboy?'], ['hattie', 'Me? Never! ...Hold my hand, though.']],
@@ -5847,8 +5874,10 @@ const STORY_BEATS = {
         ['ruby', 'Silly frog. I mean... nice frog.', 'So close!']],
     fert5: [['poppy', 'Fairy lights! So pretty!'],
         ['narrator', 'The lights shine on a note, tucked in a mossy log.'],
-        ['note', 'You are so close. Fix the town and climb the tower. Bring the silver key.'],
-        ['poppy', 'Cinnamon again... Where have I smelled that before?', 'Hmm!']],
+        ['narrator', 'Its edges are black. It is half burnt!'],
+        ['note', 'You are so close. Fix the town and climb the tower. Bring the silver key.', null, ''],
+        ['note', 'He knows my...', null, ''],
+        ['poppy', 'Oh, poor Friend! Smoke... and cinnamon again. Where have I smelled that?', 'Hmm!']],
     aqua36: [['finn', 'You tie knots like a cat, Ellis.'],
         ['ruby', 'And you fish like a... like a really good fisher.'],
         ['finn', '...Wait. Was that nice? Are you being NICE to me?'],
@@ -5938,9 +5967,10 @@ const STORY_BEATS = {
             ['mayor', 'Marigold?! YOU are the Friend?'],
             ['shopkeeper', 'Yes. And the Bell Keeper, like my grandma before me.'],
             ['finn', 'The red-haired Keeper in Grandpa\'s story... was your grandma!'],
-            ['shopkeeper', 'The night of the storm, Grimsby came to steal the bell. He wanted its gold.'],
+            ['shopkeeper', 'The night of the storm, Grimsby came to take the bell.'],
             ['shopkeeper', 'So I hid it up here. But I dropped my key in the hen house as I ran!'],
             ['shopkeeper', 'He watched my shop day and night. So I wrote to the one person he didn\'t know: you.'],
+            ['shopkeeper', 'Once he came in! I had to hide my note in the oven.'],
             ['poppy', 'The cinnamon! The notes smelled like your buns!'],
             ['ruby', 'And you knew the key was silver before anyone told you!'],
             ['shopkeeper', 'Hee hee. I did slip a little, didn\'t I?'],
@@ -5991,6 +6021,8 @@ const STORY_BEATS = {
         ['narrator', 'Then... DING! DONG! The Golden Bell rings out over the hills!'],
         ['narrator', 'Reggie stops. He looks up at the tower. The papers fall out of his hands.'],
         ['stranger', 'I remember... You lifted me up to ring it. Every night.', null, '— Reggie'],
+        ['stranger', 'And Mom sang. Ding, dong, the day is done...', null, '— Reggie'],
+        ['mayor', '...Come home, come home, everyone. I never forgot her. Not one day.'],
         ['mayor', 'I was wrong, son. You were always somebody. You were MY somebody.'],
         ['stranger', 'I don\'t want to buy the town, Dad. I want to come home.', null, '— Reggie'],
         ['narrator', 'The Mayor hugs his son tight. The whole town cheers!'],
@@ -6012,7 +6044,7 @@ const CLUES = [
     { task: 'barn9', icon: '🏮', text: 'A little gold lantern at night', recap: 'Someone walks the farm at night with a little gold lantern.', next: 'Put up a lantern in the Barnyard, and watch the fence.' },
     { task: 'barn20', icon: '👣', text: 'Small floury boots, big city shoes', recap: 'You found two sets of footprints: small floury boots, and big city shoes.', next: 'Sweep the cobbles in the Barnyard.' },
     { task: 'hen3', icon: '🗝️', text: 'A silver key with a tiny bell', recap: 'You found a little silver key in a nest.', next: 'Fix the nest in the Hen House.' },
-    { task: 'big5', icon: 'note', text: 'Note 2: the big wheel, and the grey coat', recap: 'Note 2 sent you to the big wheel the wind turns.', next: 'One jar in the Barn Storeroom has no jam...' },
+    { task: 'big5', icon: 'note', text: 'Note 2: the big wheel, the grey coat... and a liar', recap: 'Note 2 sent you to the big wheel, and said someone is lying!', next: 'One jar in the Barn Storeroom has no jam...' },
     { task: 'farm28', icon: '🎩', text: 'The Mayor let a stranger into the tower', recap: 'The Mayor let a man in a grey coat into the bell tower.', next: 'Lay out a picnic in the Orchard. The Mayor wants to talk.' },
     { task: 'hay6', icon: 'note', text: 'Note 3: ask the one who fishes', recap: 'Note 3 said Mira knows the old Bell Keeper story.', next: 'Get the windmill\'s sails turning.' },
     { task: 'aqua3', icon: '📖', text: 'The secret Keeper had red hair', recap: 'Mira says a secret Bell Keeper guards the bell. The last one had red hair.', next: 'Fix up the Fish Pond. Mira has a story for you.' },

@@ -7,7 +7,7 @@ The game's story lives in `game.js` (the opening, `CHAPTERS`, `STORY_BEATS`, `LA
 
 For a hundred years the Golden Bell rang over Sunnyvale every night to call everyone home. The night of the storm it
 vanished, and the families left. They say they'll come back when it rings again. Mr. Grimsby of Grimsby Land Co. wants
-the whole valley for a parking lot, and the bell for its gold. He has until the Harvest Festival.
+the whole valley for a parking lot, and the bell. He has until the Harvest Festival.
 
 ## The truth (what really happened)
 
@@ -16,6 +16,21 @@ storm, Grimsby came for the bell (the Mayor had let him into the tower). Marigol
 the tower and ran, dropping its silver key in the hen house. Grimsby watched her shop day and night, so she couldn't tell
 anyone. She tore up a map, hid the pieces where only someone fixing the farm would find them, and left notes for the one
 person Grimsby didn't know: the new farmer.
+
+## The dark side (the hurt behind it all)
+
+Mr. Grimsby is Reggie Bramble, the Mayor's son. Twenty years ago the Mayor's wife, June, got very sick and died. The bell
+called everyone home, but not June. Little Reggie rang it for her, and his dad shouted "You will never be anything!" Reggie
+left that night and never came back, until the storm. He wants the bell because it was his mom's: she sang to it every
+night ("Ding, dong, the day is done. Come home, come home, everyone."). It is told once, gently, and in the past (town1).
+
+- The Friend's notes grow scared as Grimsby closes in: note 1 adds "Please hurry. He is watching me."; note 2's ink is
+  blurred by tears and warns "Someone in Sunnyvale is lying to you" (true: Bram and the Mayor, until both own up); note 3
+  is torn and ends mid-word ("He is right behind..."); note 4 is half burnt ("He knows my...").
+- The cliffhangers hint at June (the lady in the Mayor's photo) and Reggie sings her song under the empty bell tower.
+- At the festival the song calls Reggie home; at the end Reggie and his dad ring the bell together and sing it.
+- The story's nights fall on the map too: a storybook line "That night, ..." darkens the map behind the card, and
+  "In the morning" brings the day back (`setNight` in `game.js`).
 
 ## The cast and their voices
 
@@ -31,7 +46,7 @@ keep the first cast's ids (saves and story lines use them): `ruby` is Ellis, `ha
 | Mira Quayle (fisher) | long black hair, striped shirt, mustard vest, a compass and a coil of rope | calm, jokey, fish puns, tells old stories | the keeper of the legend |
 | Mae Bloombarrow (florist) | small, red curls, pink headscarf, flowery apron, watering can, rain boots | dreamy, kind, notices small things (smells cinnamon) | talks to plants |
 | Marigold (shopkeeper) | red hair, green dress, apron | sweet, chatty, "dear", "Hee hee!" | the Friend; slips once ("silver" key) |
-| Mr. Grimsby | never seen: grey coat, city shoes, black car | grey typed letters, cold and pushy | wants the land and the gold; leaves, "But I'll be back!" |
+| Mr. Grimsby (Reggie Bramble, the Mayor's son) | never seen: grey coat, city shoes, black car | grey typed letters, cold and pushy; in person a quiet voice that sings his mom's song | wants the land, and his mom's bell; comes home at the festival |
 
 ## Fair-play clues (all point to Marigold)
 
