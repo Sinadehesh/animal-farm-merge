@@ -67,12 +67,12 @@ keys those out and names their pictures `stand2.webp`, `bust2.webp` and `portrai
 | ✅ | Mae Bloombarrow, the florist (`poppy`), in the cartoon look | ✅ | ✅ | ✅ |
 | ✅ | Marigold, the Market shopkeeper (`shopkeeper`), in the cartoon look | ✅ | ✅ | ✅ |
 | ✅ | Mr. Crane, the boss behind Grimsby Land Co. (`villains.crane`, story scenes only) | (not used) | (not used) | ✅ `assets/people/crane/portrait.webp` |
-| ✅ | Rook, his driver, the lady in goggles (`villains.rook`, story scenes only) | (not used) | (not used) | ✅ `assets/people/rook/portrait.webp` |
+| ✅ | Rook, his driver, the lady in goggles (`villains.rook`, story scenes only) | (not used) | (not used) | ✅ `assets/people/rook/portrait2.webp` (her face) |
 
 The story's two baddies come from the owner's sheets of eight poses on magenta, `assets/raw/people/Crane_Poses.jpg`
 and `Rook_Poses.jpg` (small: each figure about 100 px wide, so only a round head-and-shoulders portrait is cut, by
-`python3 tools/cutpeople.py --portrait <sheet> <pose> <out.webp> [size top]`: Crane pose 1; Rook pose 7, size 0.31,
-top 0.03, which stops at her neck). Bigger sheets would let them have waist-up pictures like the townsfolk.
+`python3 tools/cutpeople.py --portrait <sheet> <pose> <out.webp> [size top]`: Crane pose 1; Rook pose 7, size 0.25,
+top 0.03, just her face, goggles and hair). Bigger sheets would let them have waist-up pictures like the townsfolk.
 
 ## 5. Props (3)
 

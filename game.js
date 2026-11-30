@@ -5475,10 +5475,12 @@ function jobsOf(...lands) {
 // at Bram and the Mayor until both own up), then torn off mid-word, then half
 // burnt. Behind Grimsby Land Co. is Mr. Crane, an old man in a blue suit who
 // wants the bell's gold; his driver, Rook (a lady in goggles), watches the farm
-// from the black car and follows the Friend's lantern. Chapter 4 ends on "The
-// boss does not like to wait"; at the festival Crane comes for the bell, Reggie
-// quits, the whole town stands in front of the tower, and the black car speeds
-// away ("I always come back"). The story's nights fall on the map too (setNight). Each
+// from the black car, which follows the Friend's lantern. Chapter 4 ends on "The
+// boss does not like to wait"; chapter 5 opens on his letter; at the festival
+// he steps out of the car (introduced there too: chapters can be skipped when
+// their jobs are all done), comes for the bell, Reggie quits, the whole town
+// stands in front of the tower, and the black car speeds away ("I always come
+// back"). The story's nights fall on the map too (setNight). Each
 // chapter opens on a scene and ends on a cliffhanger; the end teases the Silver
 // Bell. Where jobs can come in another order, a scene checks what has happened.
 
@@ -5487,7 +5489,7 @@ function jobsOf(...lands) {
 // next chapter's scene; endRecap: the question it leaves, for "Previously in
 // Sunnyvale..."). A scene is a list of [who, words, answer, sign]: who is a
 // townsperson, 'shopkeeper' (Marigold), 'narrator' (the storybook), 'note' (from
-// "A Friend"), 'letter' (from Mr. Grimsby) or 'stranger' (Reggie in person, a
+// "A Friend"), 'letter' (from Mr. Grimsby, or whoever its sign names) or 'stranger' (Reggie in person, a
 // voice with no face), or one of VILLAINS (seen only in the story's scenes); answer is the button, or a list of choices ({ label,
 // reply: [lines], guess }); sign replaces a note's or a voice's signature. A
 // scene can be a function giving that list when it plays.
@@ -5509,7 +5511,7 @@ const CHAPTERS = [
       end: [['narrator', 'Late that night, you look out at Bram\'s ranch.'],
           ['narrator', 'A long black car stops at the gate. A man in a grey coat gets out.'],
           ['narrator', 'A lady in goggles stays at the wheel. She stares at your farm.'],
-          ['narrator', 'And Bram walks out to meet him!'],
+          ['narrator', 'And Bram walks out to meet the man!'],
           ['narrator', 'They shake hands. The man gives Bram a fat envelope.'],
           ['narrator', 'Bram hides it in his pocket. He looks all around. Did anyone see?'],
           ['narrator', 'Is Bram selling his ranch? Is he lying to you? To be continued...', 'Next chapter!']],
@@ -5548,12 +5550,12 @@ const CHAPTERS = [
           ['narrator', 'The door closes. Outside, the black car waits in the rain.'],
           ['rook', 'Hurry up, Grimsby. The boss does not like to wait.'],
           ['narrator', 'A boss? Who is Grimsby\'s boss? To be continued...', 'Next chapter!']],
-      endRecap: 'Reggie knocked on the Mayor\'s door: "Hello, Dad." And Grimsby has a boss!' },
+      endRecap: 'Reggie knocked on the Mayor\'s door: "Hello, Dad." But who is his boss?' },
     { title: 'The Golden Bell',
       scene: () => [['narrator', 'In the morning, the Mayor looks so tired. Reggie is gone.'],
           ['mayor', 'We talked all night. Then we had a fight again. Just like before.'],
-          ['narrator', 'The Harvest Festival is coming. A black letter waits in the mailbox.'],
-          ['letter', 'Dear Mayor, on Festival Day I will buy the whole valley. No bell, no town. Ha!', null, '— Mr. Crane, the boss'],
+          ['narrator', 'The Harvest Festival is coming. A new letter waits in the mailbox.'],
+          ['letter', 'Dear Mayor, on Festival Day I will buy the whole valley. No bell, no town. Ha!', null, '— Mr. Crane, boss of Grimsby Land Co.'],
           ['mayor', 'Mr. Crane? So Reggie works for him...'],
           ['mayor', 'If the bell does not ring at the festival... the families will sell.'],
           restoration.done.includes('town6') ? ['hattie', 'But we found it! Let\'s ring it LOUD!', 'Yee-haw!']
@@ -5578,7 +5580,6 @@ const STORY_END = [['narrator', 'Every barn, field and pond is fixed.'],
     ['narrator', 'Reggie says sorry for scaring Marigold. She gives him a cinnamon bun.'],
     ['shopkeeper', 'And every night, the Golden Bell rings for you, dear.'],
     ['narrator', 'Reggie and his dad ring it together. They sing his mom\'s song.'],
-    ['narrator', 'Far away, a black car waits on a hill. Its lights are off.'],
     ['finn', 'Now... about that Silver Bell.', 'Tell me more!']];
 
 // A little scene when a whole land is back, played after its reward.
@@ -5796,11 +5797,11 @@ const STORY_BEATS = {
     hay64: [['letter', 'Dear Farmer, I hear you are fixing that old windmill. STOP. Or else!'],
         ['ruby', 'Or else WHAT? Ha! He\'s worried.'],
         ['mayor', 'That means we are close. Keep going!', 'Keep going!']],
-    hay72: [['narrator', 'From the top of the windmill, you can see the whole valley.'],
+    hay72: [['narrator', 'That night, from the windmill, you can see the whole valley.'],
         ['narrator', 'A little gold light hurries down the road into town...'],
         ['narrator', '...and a long black car follows it, with its lights off.'],
-        ['narrator', 'Behind the wheel, two goggles shine in the moonlight.'],
-        ['ruby', 'The goggles lady is following our Friend! We have to hurry!', 'Hurry!']],
+        ['narrator', 'Behind the wheel, a pair of goggles shines in the moonlight.'],
+        ['ruby', 'That car is following our Friend! We have to hurry!', 'Hurry!']],
     hay6: [['narrator', 'The sails turn round and round. Whoosh!'],
         ['narrator', 'A note floats down from the top. It is torn and crumpled.'],
         ['note', 'The one who fishes knows the old Bell Keeper story. Ask her. Quietly!', null, ''],
@@ -6037,15 +6038,14 @@ const STORY_BEATS = {
         ['mayor', '...Come home, come home, everyone. I never forgot her. Not one day.'],
         ['mayor', 'I was wrong, son. You were always somebody. You were MY somebody.'],
         ['stranger', 'I don\'t want to buy the town, Dad. I want to come home.', null, '— Reggie'],
-        ['narrator', 'Then the back door of the black car opens.'],
-        ['narrator', 'An old man in a blue suit steps out. It\'s Mr. Crane!'],
+        ['narrator', 'The black car opens. Out steps Mr. Crane, Reggie\'s boss!'],
         ['crane', 'Sign the papers, Reggie. You work for ME.'],
         ['stranger', 'Not anymore, Mr. Crane. I quit.', null, '— Reggie'],
-        ['crane', 'Then I will take that bell myself. Its gold is MINE!'],
+        ['crane', 'Then I will take that bell myself. Its gold is MINE!', 'Never!'],
         ['narrator', 'The whole town steps in front of the tower. Nobody moves.'],
-        ['rook', 'There are too many of them, boss. Let\'s go.'],
-        ['crane', 'This is not over, farmer. I always come back.'],
-        ['narrator', 'The black car speeds away. The Mayor hugs his son tight!'],
+        ['rook', 'There are too many of them, Mr. Crane. Let\'s go.'],
+        ['crane', 'This is not over, farmer. I always come back.', 'We\'ll be ready!'],
+        ['narrator', 'The black car speeds away. Everyone cheers! The Mayor hugs his son tight.'],
         ['narrator', 'Far away, the families hear the bell. One by one, they come home.'],
         did('aqua80') ? ['narrator', 'Under the rose arch, Ellis and Mira dance. Bram dances with a sheep.']
             : ['narrator', 'Ellis finally asks Mira to dance. She says yes! Bram dances with a sheep.'],

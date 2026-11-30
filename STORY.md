@@ -38,13 +38,15 @@ Behind Grimsby Land Co. is **Mr. Crane**, an old man in a blue suit with a white
 wants the bell for its gold. **Rook**, his driver (a lady in goggles), watches the farm from the black car. They are only
 seen in the story's scenes (round portraits, `VILLAINS` in `game.js`).
 - Chapter 2's cliffhanger: a lady in goggles stays at the wheel of the black car, staring at your farm.
-- Chapter 3: she writes in a little black book; from the windmill, her goggles shine as the car follows the Friend's lantern.
+- Chapter 3: she writes in a little black book. That night, from the windmill, a pair of goggles shines behind the
+  wheel as the car follows the Friend's lantern ("That car is following our Friend!").
 - Chapter 4's cliffhanger, at the Mayor's door: Rook: "Hurry up, Grimsby. The boss does not like to wait." Who is the boss?
-- Chapter 5 opens on a black letter, signed Mr. Crane, the boss.
-- The festival: Crane steps out of the car ("Sign the papers, Reggie. You work for ME."); Reggie quits; Crane goes for
-  the bell's gold; the whole town steps in front of the tower; Rook: "There are too many of them, boss."; Crane: "This is
-  not over, farmer. I always come back." The car speeds away.
-- The very end: far away, a black car waits on a hill, its lights off. Then Mira: "Now... about that Silver Bell."
+- Chapter 5 opens on a new letter, signed Mr. Crane, boss of Grimsby Land Co.: "So Reggie works for him..."
+- The festival: "The black car opens. Out steps Mr. Crane, Reggie's boss!" (he's introduced there too: a chapter whose
+  jobs are all done before it opens is skipped, its scenes with it). "Sign the papers, Reggie. You work for ME."; Reggie
+  quits; Crane goes for the bell's gold, and you answer "Never!"; the whole town steps in front of the tower; Rook:
+  "There are too many of them, Mr. Crane."; Crane: "This is not over, farmer. I always come back." ("We'll be ready!").
+  The car speeds away and everyone cheers. The ending itself stays warm.
 
 ## The cast and their voices
 
@@ -85,7 +87,7 @@ at the Market after the key turns up: "Keep that silver key safe" (nobody told h
 2. **The Silver Key** (Hen House, Storeroom): the hens scream at night; the key in the nest; map piece; note 2 warns of the grey coat.
 3. **The Big Wheel** (fields, Hay Field): Grimsby's car watches; Mae smells cinnamon; the Mayor confesses; the windmill's note sends you to Mira; the car follows the Friend's lantern into town.
 4. **Fog Over Town** (town, Compost Yard, Fish Pond): first guess; Ellis's rope; Mira's legend and alibi; note 4; the map shows an X on the tower.
-5. **The Golden Bell** (town, Flower Garden): Grimsby's deadline; last guess; the reveal in the tower; the bell rings and the families come home; the carving inside the bell teases **the Silver Bell** (season 2).
+5. **The Golden Bell** (town, Flower Garden): Mr. Crane's letter (the festival deadline); last guess; the reveal in the tower; the bell rings and the families come home; the carving inside the bell teases **the Silver Bell** (season 2).
 
 ## What keeps players coming back
 
