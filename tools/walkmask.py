@@ -55,7 +55,8 @@ BLOCK = {
     'henhouse': [[[46, 30], [62, 18], [98, 52], [86, 58], [70, 57], [58, 52], [46, 44]]],  # the chicken run
     'bigbarn': [[[40, 24], [52, 22], [56, 35], [50, 48], [40, 44]],  # the grain sacks
                 [[29, 66], [53, 66], [53, 92], [29, 92]], [[50, 70], [61, 70], [61, 86], [50, 86]],  # the workbench, a barrel
-                [[15, 61], [20, 61], [20, 71], [15, 71]], [[60, 66], [66, 66], [66, 78], [60, 78]], [[63, 51], [69, 51], [69, 59], [63, 59]]],  # lanterns
+                [[15, 61], [20, 61], [20, 71], [15, 71]], [[60, 66], [66, 66], [66, 78], [60, 78]], [[63, 51], [69, 51], [69, 59], [63, 59]],  # lanterns
+                [[72, 44], [80, 44], [75.5, 71.5], [69.5, 68.5]]],  # the right-hand ladder (its floor between the rails reads as floor)
     'market': [  # the store, stalls, fountain and well (pale stone and canvas read as path)
         [[36, 0], [64, 0], [66, 22], [56, 27], [42, 27], [34, 20]], [[8, 13], [30, 15], [31, 34], [20, 37], [9, 30]],
         [[69, 14], [90, 18], [91, 34], [80, 37], [70, 30]], [[33, 39], [50, 34], [67, 41], [67, 55], [50, 61], [33, 55]],
@@ -137,6 +138,12 @@ WAYS = {
         [4.5, [(13, 51.5), (8.5, 47.5), (4, 44)], 2],  # the lower-left cobbled path, on out over the edge to the meadow, below the berry bush
         [4, [(30.6, 75), (29.4, 81.5)], 1],  # a short step over the grass edge to the meadow strip where the perch is fixed
         [4.5, [(47.5, 85), (44.5, 90.5), (44.5, 95)], 2],  # the bottom cobbles, on out onto the meadow below
+    ],
+    'bigbarn': [
+        [4.5, [(29.5, 62.5), (28.5, 68.5), (24.5, 74), (22, 79)], 2],  # out of the barn's open front, left: the floorboards between the lantern and the workbench, onto the grass
+        [4, [(-1, 38), (-1, 49)], 1],  # just outside the barn's back-left corner post: the hen-house lawn on to the meadow
+        [3.5, [(59.5, 64.8), (67.45, 65.6), (67.65, 71.5), (73.5, 74.3), (77.5, 76.8), (79, 79)], 2],  # out of the open front, right: from the rug, between the two lanterns and the ladder's foot, under neither, onto the meadow
+        [4.5, [(31, 59.5), (36, 58), (48, 58), (60.5, 61.5)], 2],  # across the upper half of the rug, between the two ways out
     ],
 }
 W = 400  # the size the colours are judged at
