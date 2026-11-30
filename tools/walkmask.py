@@ -125,7 +125,15 @@ LANES = {
 # dirt paths round it, and its patches with each other: each [width, points, kind] in % of the
 # picture (kind 2 path, 1 grass), run out past the picture's edge where it meets the meadow.
 # Never through a fence, wall, hedge, building, tree, water or anything standing up.
-WAYS = {}
+WAYS = {
+    'barnyard': [
+        [4.5, [(31, 61), (27.5, 65.5), (25.7, 69.5), (22, 77)], 2],  # the cobbled path out between the two fences, to the meadow
+        [4, [(38, 51.5), (44, 53.6), (48, 58.2), (53, 59.2), (57.5, 56)], 2],  # across the yard below the pump: its two halves
+        [5.2, [(61.5, 57.5), (62.1, 62.2), (72.05, 70.7)], 2],  # onto the bridge's head, between its railings, along its deck
+        [4, [(72.05, 70.7), (74.4, 74.9), (76, 78.2)], 2],  # off the bridge, down the dirt path to the meadow
+        [4.5, [(33.5, 86.5), (38.5, 90.5), (43, 94)], 1],  # the grass outside the stream's bank, where three jobs are done
+    ],
+}
 W = 400  # the size the colours are judged at
 
 
