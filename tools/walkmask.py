@@ -177,6 +177,19 @@ WAYS = {
         [4.5, [(85, 50), (84.5, 55.5), (81.5, 61)], 2],  # the dirt ring path's bend from its right arm into its lower arm (the colours broke it there)
         [4, [(45, 86), (44.5, 93)], 1],  # from the bottom dirt path, a step over the grass verge to the meadow below
     ],
+    'boatdock': [
+        [3.5, [(21, 10.5), (23.5, 4.5), (25.2, 1.5)], 1],  # beside the boathouse: from the grassy pocket left of it past the roof's eave to the open meadow (grass the lily pond's colours missed)
+        [3.5, [(21, 60.3), (15.8, 60.5)], 1],  # the grass strip between the sand patch and the stepping stones, round the rowboat once it's down
+        [3.5, [(11.5, 58.8), (8.5, 59.9), (5.5, 60.5)], 1],  # the beach's bottom-left grass rim, below the canoe rack's leg, out to the meadow
+        [4, [(56.5, 80.5), (62, 82.5), (67, 84.5)], 2],  # the stepping-stone path's own way out over the bottom-right edge to the meadow
+    ],
+    'gardengate': [
+        [4.5, [(35.5, 65.2), (29.5, 69), (25.5, 71.9), (21, 75)], 2],  # the main dirt path's own way out at the lower left, kept clear of the fence's flower bed, to the meadow
+        [3.5, [(57, 56.8), (62.5, 60.3), (67.05, 57.75), (70.5, 56), (72.5, 49)], 1],  # across the lawn below the birdbath, between its base and the bench's back, to the bare earth before the tulips
+    ],
+    'greenhouse': [
+        [3.5, [(62.29, 63.8), (66, 60.55)], 2],  # the strip of yard floor between the small raised bed and the long brick bed: the only gap between the walled yard and the front (narrow: she passes close to both beds)
+    ],
 }
 W = 400  # the size the colours are judged at
 
