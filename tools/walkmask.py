@@ -158,6 +158,19 @@ WAYS = {
     'berryrows': [
         [4, [(58.5, 79.5), (57.5, 86), (53.5, 91.5), (48.5, 97)], 1],  # from the stepping stones below the stand's basket, over the grass verge and out onto the meadow at the bottom corner
     ],
+    'mushrooms': [
+        [4.5, [(34.5, 67.5), (30.5, 74), (27, 80)], 2],  # the front dirt path's own way out, over its three stepping stones onto the meadow
+        [4, [(48.5, 68), (53, 71.5), (57.5, 75)], 2],  # over the flat stepping stones joining the front dirt path's two halves
+        [4, [(52, 66.5), (54.5, 61.5), (55.5, 55.5), (58, 50)], 2],  # up the stepping stones and the flat slab, between the mossy log and the fungus log, into the clearing
+        [4, [(50.5, 35.5), (51.5, 38.5), (53.5, 41)], 2],  # up the stepping stones to the fairy door's doorstep (not the door)
+    ],
+    'muddyshore': [
+        [4, [(50.5, 52.5), (53.5, 48.5), (55, 44.5)], 2],  # from the mud below the dock up the pebble beach onto the dock's last planks (the colours took the beach for water)
+    ],
+    'windmill': [
+        [3.5, [(36.8, 49.5), (38.3, 52.3), (38.95, 53.7), (39.7, 56), (40.6, 59.5)], 2],  # through the grass gap between the last lavender bush and the flower pot at the mill's base, onto the dirt path at the door (narrow: it brushes the lavender's tips; the only way between the left yard and the front)
+        [3.5, [(70.45, 61), (70.6, 63.8), (70.65, 66.2), (70.8, 68.4)], 2],  # down the painted dirt path between the hay cart's back and the lavender bush, to the grass at the lower-right edge
+    ],
 }
 W = 400  # the size the colours are judged at
 
