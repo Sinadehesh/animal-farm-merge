@@ -441,14 +441,16 @@ const SalesAds = (() => {
         return ads;
     }
 
-    let allowed = false, loaded = false, loading = false, wait = 30000, loadedAt = 0;
+    let allowed = false, loaded = false, loading = false, wait = 30000, loadedAt = 0, loadTimer = 0;
     let starting = false, startWait = 30000, startTimer = 0, listening = false;
     let personal = true; // false: Google's consent step gave no answer, so ads are asked for without personalisation
+    let stale = false;   // started on Google's remembered answer: its consent step is asked again for the full one
     let current = null; // { onReward, onDone, onFail, rewarded, failed, at } while one plays
     const STALE = 55 * 60000; // AdMob lets a loaded rewarded ad play within an hour: older ones are loaded again
     const paid = [];    // US$ per 1,000 views of the last few ads, from AdMob
     function load() {
         if (!AdMob || !allowed || loaded || loading) return;
+        clearTimeout(loadTimer); // one wait at a time, however often a button asks
         loading = true;
         AdMob.prepareRewardVideoAd({ adId: cfg.rewarded, isTesting: !!window.ADMOB_TEST, npa: MONETIZE.childDirected || !personal })
             .then(() => {
@@ -458,7 +460,7 @@ const SalesAds = (() => {
             .catch(e => {
                 // Why AdMob had no ad (3: none to give right now, the usual one for a new app; 0: its side; 2: the network).
                 MONETIZE.onEvent && MONETIZE.onEvent('ad_load_failed', { code: String(e && (e.code ?? e.message) || '?').slice(0, 40) });
-                setTimeout(load, wait); wait = Math.min(wait * 2, 15 * 60000);
+                loadTimer = setTimeout(load, wait); wait = Math.min(wait * 2, 15 * 60000);
             })
             .finally(() => { loading = false; });
     }
@@ -478,46 +480,64 @@ const SalesAds = (() => {
         if (ads.onConsent) { try { ads.onConsent(info.status); } catch (e) { /* analytics must never break the ads */ } }
     }
     const errText = e => String((e && (e.code ?? e.message)) || e || '?').slice(0, 80);
+    // The phone's clock set to a European time zone: where the law wants players asked before any
+    // ad (the EEA, the UK, Switzerland), and a few places more, to be safe.
+    const inEurope = () => {
+        try {
+            const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+            return /^Europe\//.test(tz) || /^Atlantic\/(Canary|Madeira|Azores|Reykjavik|Faroe)$/.test(tz) || tz === 'Arctic/Longyearbyen';
+        } catch (e) { return true; }
+    };
     // Google's own answer to "may ads be asked for?" when its consent step fails (the app's
-    // ConsentMode plugin asks Google's consent SDK, which remembers the last answer and says yes
-    // where no privacy message is set up in AdMob). Where that can't be asked, the SDK's own
-    // "no message set up" error ("Publisher misconfiguration") is taken as the same yes.
+    // ConsentMode plugin asks Google's consent SDK, which remembers the last answer, and says yes
+    // where no privacy message is set up in AdMob, though then nobody is asked). Where that can't
+    // be asked, the SDK's own "no message set up" error ("Publisher misconfiguration") is taken as
+    // the same yes.
     async function askGoogle(e) {
         const CM = window.Capacitor.Plugins && window.Capacitor.Plugins.ConsentMode;
         if (CM && CM.canRequestAds) {
             try {
                 const r = await CM.canRequestAds();
-                return { can: !!(r && r.canRequestAds), status: ['UNKNOWN', 'NOT_REQUIRED', 'REQUIRED', 'OBTAINED'][r && r.status] || 'UNKNOWN' };
+                return { can: !!(r && r.canRequestAds), status: ['UNKNOWN', 'NOT_REQUIRED', 'REQUIRED', 'OBTAINED'][r && r.status] || 'UNKNOWN', privacy: (r && r.privacyOptions) || 'UNKNOWN' };
             } catch (err) { /* no answer: below */ }
         }
-        return { can: /misconfiguration/i.test(errText(e)), status: 'UNKNOWN' };
+        return { can: /misconfiguration/i.test(errText(e)), status: 'UNKNOWN', privacy: 'UNKNOWN' };
     }
     // Google's consent step (its form, where the law asks for one), then AdMob. A step that
     // fails is tried again (in 30 s, then less often, and when the game comes back on screen):
-    // one bad moment at the start never means no ads for the rest of the day.
-    async function start() {
+    // one bad moment at the start never means no ads for the rest of the day. Google's form, full
+    // screen, only ever opens as the game starts or comes back on screen, never in the middle of
+    // play (later: a try from the timer).
+    async function start(later = false) {
         if (!AdMob || allowed || starting) return;
         starting = true;
         clearTimeout(startTimer);
-        let step = 'consent';
+        let step = 'consent', waitForPlayer = false;
         try {
             let info;
             try {
                 info = await AdMob.requestConsentInfo();
                 if (info.status === 'REQUIRED' && info.isConsentFormAvailable) {
+                    if (later) { waitForPlayer = true; throw new Error('the consent form waits for the game to come back on screen'); }
                     step = 'form';
                     // A form that won't show: Google says to look at the answer again.
                     info = await AdMob.showConsentForm().catch(() => AdMob.requestConsentInfo());
                 }
                 personal = true;
+                stale = false;
             } catch (e) {
+                if (waitForPlayer) throw e;
                 const google = await askGoogle(e);
-                console.warn('Ads: the consent step failed:', errText(e), '- may ask for ads:', google.can);
-                if (!google.can) throw e;
-                info = { status: google.status, canRequestAds: true, privacyOptionsRequirementStatus: 'UNKNOWN' };
-                personal = false;
+                // Yes with nothing known: no privacy message in AdMob, so nobody is asked. Where the law
+                // wants players asked first, no ads until the message is published.
+                const unasked = google.can && google.status === 'UNKNOWN';
+                console.warn('Ads: the consent step failed:', errText(e), '- Google says ads may be asked for:', google.can, unasked ? '(nobody asked)' : '');
+                if (!google.can || (unasked && inEurope())) throw e;
+                info = { status: google.status, canRequestAds: true, privacyOptionsRequirementStatus: google.privacy };
+                personal = google.status === 'NOT_REQUIRED' || google.status === 'OBTAINED'; // the player's answer from last time
+                stale = true;
             }
-            if (info.privacyOptionsRequirementStatus !== 'UNKNOWN') ads.privacyOptions = info.privacyOptionsRequirementStatus === 'REQUIRED';
+            if (info.privacyOptionsRequirementStatus && info.privacyOptionsRequirementStatus !== 'UNKNOWN') ads.privacyOptions = info.privacyOptionsRequirementStatus === 'REQUIRED';
             answered(info);
             if (!info.canRequestAds) throw new Error(`not allowed yet (${info.status}${info.isConsentFormAvailable === false ? ', no form' : ''})`);
             step = 'initialize';
@@ -541,16 +561,36 @@ const SalesAds = (() => {
             load();
         } catch (e) {
             ads.why = `${step}: ${errText(e)}`;
+            if (waitForPlayer) return; // asked again when the game comes back on screen
             console.warn('Ads: not started:', ads.why);
             MONETIZE.onEvent && MONETIZE.onEvent('ad_start_failed', { step, why: ads.why.slice(0, 100) });
-            startTimer = setTimeout(start, startWait);
+            startTimer = setTimeout(() => start(true), startWait);
             startWait = Math.min(startWait * 2, 15 * 60000);
         } finally {
             starting = false;
         }
     }
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && !allowed) start(); });
+    // Started on Google's remembered answer: its consent step is asked again when the game comes
+    // back on screen, for its full answer (and the privacy choices button). If it now says no
+    // ads, none are asked for until it says yes again.
+    async function refresh() {
+        if (!stale || starting) return;
+        starting = true;
+        try {
+            const info = await AdMob.requestConsentInfo();
+            stale = false;
+            if (info.privacyOptionsRequirementStatus && info.privacyOptionsRequirementStatus !== 'UNKNOWN') ads.privacyOptions = info.privacyOptionsRequirementStatus === 'REQUIRED';
+            answered(info);
+            if (info.canRequestAds) personal = true;
+            else { allowed = false; loaded = false; clearTimeout(loadTimer); }
+        } catch (e) { /* still no answer: asked again next time */ } finally { starting = false; }
+    }
     setTimeout(start, 1500);
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) return;
+        if (!allowed) start();
+        else refresh();
+    });
 
     ads.ready = () => {
         if (loaded && Date.now() - loadedAt > STALE) { loaded = false; load(); } // too old to play: a fresh one

@@ -29,7 +29,8 @@ import com.google.android.ump.UserMessagingPlatform;
  * for when the consent step fails. The AdMob plugin then gives only the error, but Google
  * says to ask this: it carries the last session's answer, and it is true when the app has
  * no privacy message set up in AdMob (UMP 3.0.0 and later). status: 0 not known, 1 no need
- * to ask, 2 to be asked, 3 asked.
+ * to ask, 2 to be asked, 3 asked. privacyOptions: whether the player must be able to change
+ * their choices (REQUIRED, NOT_REQUIRED, UNKNOWN), also as last answered.
  * See https://developers.google.com/admob/android/privacy
  */
 @CapacitorPlugin(name = "ConsentMode")
@@ -60,9 +61,11 @@ public class ConsentModePlugin extends Plugin {
             ConsentInformation info = UserMessagingPlatform.getConsentInformation(getContext());
             result.put("canRequestAds", info.canRequestAds());
             result.put("status", info.getConsentStatus());
+            result.put("privacyOptions", info.getPrivacyOptionsRequirementStatus().name());
         } catch (Exception e) {
             result.put("canRequestAds", false); // no answer: no ads
             result.put("status", 0);
+            result.put("privacyOptions", "UNKNOWN");
         }
         call.resolve(result);
     }

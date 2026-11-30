@@ -97,10 +97,15 @@ rewarded ad unit `ca-app-pub-1454905177805714/6296962299` (in `monetize.js`, `MO
 "Watch an ad" button and the ad bubble. Test builds (`npm run apk`) show Google's test ads, so never tap real ads on
 your own phone; the store build shows real ones. In AdMob, publish a GDPR consent message (Privacy & messaging) so
 players in Europe get the consent form, and link the app to Google Play once it is public. **The message has to
-exist:** the game asks Google's consent step before anything else, and with no message that step reports an
-error. Since 1.0.18 the game then asks Google's consent SDK itself whether ads may be asked for (it says yes when
-no message is set up) and goes on, without personalised ads, and sends no analytics; it tries the step again
-later (and whenever the game comes back on screen). Up to 1.0.17 that error meant no ads at all, to anyone.
+be published before an app build goes out; the law asks for it.** The game asks Google's consent step before
+anything else. With no message, that step reports an error ("Publisher misconfiguration") and nobody is asked:
+Google's consent SDK then says ads may be asked for, but players in Europe must be asked first. So since 1.0.18,
+after that error, the game asks for ads (without personalisation, and with analytics off) only on phones whose
+clock isn't set to a European time zone, and shows none in Europe until the message is published. When the step
+fails for another reason (no network, say), the game goes on with the player's answer from last time if Google
+has one (and asks again when the game comes back on screen); with none, it tries again in 30 s, then less often,
+and whenever the game comes back on screen. Google's consent form only opens as the game starts or comes back on
+screen, never in the middle of play. Up to 1.0.17 any such error meant no ads at all, to anyone.
 
 **AdMob has to be able to verify the app, or it runs no ads** (it says the app's details don't match):
 - Play Console → **Grow users → Store presence → Store settings → Store listing contact details → Website**:
