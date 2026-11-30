@@ -145,6 +145,19 @@ WAYS = {
         [3.5, [(59.5, 64.8), (67.45, 65.6), (67.65, 71.5), (73.5, 74.3), (77.5, 76.8), (79, 79)], 2],  # out of the open front, right: from the rug, between the two lanterns and the ladder's foot, under neither, onto the meadow
         [4.5, [(31, 59.5), (36, 58), (48, 58), (60.5, 61.5)], 2],  # across the upper half of the rug, between the two ways out
     ],
+    'orchard': [
+        [5, [(76.5, 55.5), (80, 60.5), (83, 64)], 2],  # the bottom-right dirt path's way out: down its stepping stones over the edge to the meadow
+        [4.5, [(19.5, 70), (23.5, 66.3), (27.3, 61.8)], 2],  # the bottom-left dirt path with stepping stones, from the meadow up into the orchard (short of the apple tree's leaves)
+    ],
+    'leafpiles': [
+        [4, [(26.5, 75.5), (31, 71), (35.5, 68), (41, 67), (46, 67.5), (50, 69.5), (55, 73), (59.5, 76.5), (62.5, 78.8)], 2],  # the plot's dirt path with its stepping stones (the colours missed it), from the meadow at the lower left to the stones at its lower-right end
+    ],
+    'meadow': [
+        [4, [(51.5, 30.5), (56.2, 37)], 1],  # across the strip of long grass between the top lawn's dirt patch and the road down from the gate
+    ],
+    'berryrows': [
+        [4, [(58.5, 79.5), (57.5, 86), (53.5, 91.5), (48.5, 97)], 1],  # from the stepping stones below the stand's basket, over the grass verge and out onto the meadow at the bottom corner
+    ],
 }
 W = 400  # the size the colours are judged at
 
