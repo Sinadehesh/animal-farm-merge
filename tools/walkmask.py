@@ -190,6 +190,12 @@ WAYS = {
     'greenhouse': [
         [3.5, [(62.29, 63.8), (66, 60.55)], 2],  # the strip of yard floor between the small raised bed and the long brick bed: the only gap between the walled yard and the front (narrow: she passes close to both beds)
     ],
+    'rosearch': [
+        [4, [(72.6, 38.2), (77.7, 33.9), (81.2, 31)], 2],  # the upper-right brick path's way out, between the top hedge's end and the small right hedge, to the meadow
+        [3.5, [(66.6, 77.95), (72.41, 77.95), (76.92, 73.33), (77.9, 69)], 1],  # from the love seat's dirt patch along the lawn rim under the lower hedge's end, up onto the lower-right bricks
+        [4, [(70.1, 57.2), (74.85, 62.05), (77.1, 64.2)], 2],  # down the lower-right brick path from the fountain plaza (the colours and the hedge's BLOCK had cut it off)
+        [4, [(47.6, 96.7), (50.5, 97), (53.4, 96.7)], 1],  # on the meadow just below the bottom corner, joining the two strips of meadow outside it
+    ],
 }
 W = 400  # the size the colours are judged at
 
