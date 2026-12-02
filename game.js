@@ -9441,11 +9441,30 @@ function itemEmojiFor(mode, item) {
     }
 }
 
+// The picture of any board item (its path), or null if it has none. Every place that shows an
+// item asks here (the board, a Double Bubble, the info bar, toasts, rewards), so a thing looks the
+// same everywhere and never falls back to an emoji while it has a picture. A producer level not drawn
+// yet borrows the nearest one that is (its badge says which), like boosters and chests do.
+function itemArt(mode, item) {
+    if (!item) return null;
+    if (!item.type) return itemSprite(chainOf(mode, item), item.tier);
+    switch (item.type) {
+        case 'shop': {
+            const list = ASSETS.producers[artKey(mode)] || [], at = levelOf(item) - 1;
+            for (let d = 0; d <= Math.max(at, list.length); d++) for (const l of [at - d, at + d]) if (list[l]) return list[l];
+            return null;
+        }
+        case 'toolbox': return (ASSETS.toolProducers || {})[item.chain] || null;
+        case 'box': return ASSETS.props.crate || null;
+        case 'bubble': return null; // drawn around its item
+        default: return specialSprite(item);
+    }
+}
+
 // A small picture of any board item, for the info bar and dialogs.
 function itemIconFor(mode, item) {
     if (!item.type) return itemIcon(chainOf(mode, item), item.tier);
-    const art = item.type === 'shop' ? (ASSETS.producers[artKey(mode)] || [])[levelOf(item) - 1]
-        : item.type === 'toolbox' ? (ASSETS.toolProducers || {})[item.chain] : specialSprite(item);
+    const art = itemArt(mode, item);
     return art ? `<img class="inline-item" src="${art}" alt="">` : `<span class="inline-item">${itemEmojiFor(mode, item)}</span>`;
 }
 
@@ -11117,7 +11136,7 @@ function itemFace(mode, item) {
             return ASSETS.props.crate ? { cls: ['box', 'has-sprite'], html: sprite(ASSETS.props.crate) } : { cls: ['box'], html: emoji('📦') };
         case 'shop': {
             const level = levelOf(item);
-            const art = (ASSETS.producers[artKey(mode)] || [])[level - 1];
+            const art = itemArt(mode, item);
             const part = level < FIRST_WORKING_LEVEL;
             return {
                 cls: (art ? ['has-sprite'] : ['generator', part ? 'part' : `gen-lv${level}`]).concat(part ? [] : ['working']),
@@ -11135,7 +11154,7 @@ function itemFace(mode, item) {
             return { cls: ['piggy'], html: named(PIGGY.emoji, PIGGY.name), badge: levelOf(item) };
         case 'bubble': {
             const inner = item.inner;
-            const art = !inner.type && itemSprite(chainOf(mode, inner), inner.tier);
+            const art = itemArt(mode, inner); // whatever is inside: an item, a producer or its part, a chest...
             const bubble = ((ASSETS.special || {}).bubble || [])[0];
             return {
                 cls: ['bubble-item'].concat(bubble ? ['has-art'] : [], item.ad ? ['ad-bubble'] : []),
