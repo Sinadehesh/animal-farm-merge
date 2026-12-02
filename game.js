@@ -1593,16 +1593,16 @@ const TASKS = [
     { id: 'barn8', land: 'barn', zone: 'barnyard', at: [18, 76], look: ['junk', 'firewood'], after: ['barn6'],
       name: 'Haul away the junk', who: 'mayor', xp: 2, needs: [{ stat: 'sold', n: 3 }], line: 'Much tidier!' },
     { id: 'barn9', land: 'barn', zone: 'barnyard', at: [70, 31], look: ['', 'lantern'], after: ['barn7'],
-      name: 'Put up a lantern', who: 'ruby', xp: 3, needs: [{ item: 'tools', tier: 2, n: 2 }], line: 'So bright!' },
+      name: 'Put up a lantern', who: 'rook', xp: 3, needs: [{ item: 'tools', tier: 2, n: 2 }], line: 'So bright! Now I can see your farm from the road!' },
     { id: 'barn10', land: 'barn', zone: 'barnyard', at: [90, 86], look: ['', 'mailbox'], after: ['barn8'],
-      name: 'Put up a mailbox', who: 'mayor', xp: 3, needs: [{ item: 'tools', tier: 4, n: 1 }], line: 'Mail!' },
+      name: 'Put up a mailbox', who: 'crane', xp: 3, needs: [{ item: 'tools', tier: 4, n: 1 }], line: 'A mailbox! Now I can write you letters.' },
     { id: 'barn11', land: 'barn', zone: 'barnyard', at: [55, 89], look: ['', 'tulips'], after: ['barn9', 'barn10', 'barn28', 'barn29'], reward: { chest: 'brown' },
       name: 'Plant tulips', who: 'hattie', xp: 4, needs: [{ item: 'barn', tier: 3, n: 1 }, { item: 'barn', tier: 1, n: 2 }], line: 'Pretty!' },
     // Hen House (day 2)
     { id: 'hen1', land: 'barn', zone: 'henhouse', at: [50, 66], look: ['straw_mess', ''],
       name: 'Sweep up the old straw', who: 'hattie', xp: 2, needs: [{ stat: 'webs', n: 3 }], line: 'So clean!' },
     { id: 'hen2', land: 'barn', zone: 'henhouse', at: [84, 50], look: ['sacks', ''],
-      name: 'Clear out the old sacks', who: 'mayor', xp: 2, needs: [{ stat: 'sold', n: 2 }], line: 'Bye, sacks!' },
+      name: 'Clear out the old sacks', who: 'crane', xp: 2, needs: [{ stat: 'sold', n: 2 }], line: 'Sell the old stuff. Money fixes everything!' },
     { id: 'hen3', land: 'barn', zone: 'henhouse', at: [50, 44], look: ['nest_empty', 'nest_chicks'], after: ['hen1'],
       name: 'Fix the nest', who: 'hattie', xp: 3, needs: [{ item: 'barn', tier: 2, n: 2 }], line: 'So cute!' },
     { id: 'hen4', land: 'barn', zone: 'henhouse', at: [18, 40], look: ['wire_torn', 'wire_fixed'], after: ['hen2'],
@@ -4626,7 +4626,7 @@ const PLACE_SPOTS = {
     },
 };
 const PERSON_HEIGHT = 92; // how tall someone in one picture stands, in world units (as tall as the farmer)
-const PERSON_SCALE = { hattie: 1.06, finn: 0.98, poppy: 0.8, shopkeeper: 0.94 }; // taller or shorter than that
+const PERSON_SCALE = { mayor: 1, ruby: 1, hattie: 1.05, crane: 1, finn: 0.95, shopkeeper: 0.94, rook: 0.93, poppy: 0.88 }; // taller or shorter than that: the men about the same, the women a little shorter
 const PERSON_STAND = 84; // how tall someone with poses stands, in world units (as tall as the farmer)
 // The wishing well's prizes: you pick coins, gems or ⚡, watch a video, and the amount is a
 // surprise, the bigger the rarer ([amount, chance in 100]). Coins grow with your level. Your
@@ -4795,6 +4795,7 @@ function personPlace(who) {
 // An order handed over or a job done: they cheer and clap, now if their
 // place is on screen, otherwise when it next is.
 function cheerPerson(who) {
+    if (VILLAINS[who]) return; // Mr. Crane and Rook don't live in town
     if (currentScene === 'map' && placeShown[personPlace(who)]) posePerson(who, ['cheer', 1000], ['clap', 1500]);
     else cheerLater.add(who);
 }
@@ -5200,11 +5201,12 @@ function addZonePerson(el, tasks, zone) {
     const task = tasks.find(taskOpen);
     if (!task) return;
     const [x, y] = zone.person || clearestSpot(tasks);
-    const npc = npcs.find(n => n.id === task.who);
+    const npc = personOf(task.who);
     const body = ASSETS.characters[npc.id];
     const full = body && !body.endsWith('.svg');
+    const w = 33 * ((ASSETS.standAspect || {})[npc.id] || 0.42) * (PERSON_SCALE[npc.id] || 1); // all about as tall
     const person = full
-        ? makeSpot({ x: x - 7, y: y - 12, w: 14, z: 25 + Math.round(y), sprite: body, label: npc.name, onClick: () => tapFix(task) })
+        ? makeSpot({ x: x - w / 2, y: y - 12, w, z: 25 + Math.round(y), sprite: body, label: npc.name, onClick: () => tapFix(task) })
         : makeSpot({ x: x - 9, y: y - 9, w: 18, z: 25 + Math.round(y), sprite: npcPicture(npc), label: npc.name, onClick: () => tapFix(task) });
     person.classList.add(full ? 'full-body' : 'portrait-spot', 'fix-npc');
     addTag(person, 'say', task.name);
@@ -5223,7 +5225,7 @@ function tapFix(task) {
 // progress to its reward, what it needs (✓ once made), what it pays, and
 // Fix it! once ready or Go to where it's made.
 function openTaskCard(task) {
-    const npc = npcs.find(n => n.id === task.who);
+    const npc = personOf(task.who);
     const jobs = landTasks(task.land);
     const pct = Math.round((100 * jobs.filter(taskDone).length) / jobs.length);
     const ready = taskReady(task);
@@ -5347,7 +5349,7 @@ function tasksFab(id) {
 // It doesn't block: merging goes on, and it slides away after a while.
 function callToFix(task) {
     document.querySelectorAll('.fix-call').forEach(el => el.remove());
-    const npc = npcs.find(n => n.id === task.who);
+    const npc = personOf(task.who);
     const card = document.createElement('div');
     card.className = 'fix-call';
     card.dataset.job = task.id;
@@ -5623,9 +5625,11 @@ function jobsOf(...lands) {
 // Friend's four notes grow more frightened as Grimsby closes in: shaky, then
 // blurred by tears with a warning that someone in Sunnyvale is lying (it points
 // at Bram and the Mayor until both own up), then torn off mid-word, then half
-// burnt. Behind Grimsby Land Co. is Mr. Crane, an old man in a blue suit who
+// burnt. Behind Grimsby Land Co. is Mr. Crane, a charming neighbour in his forties who
 // wants the bell's gold; his driver, Rook (a lady in goggles), watches the farm
-// from the black car, which follows the Friend's lantern. Chapter 4 ends on "The
+// from the black car, which follows the Friend's lantern. They come early as friends:
+// a welcome visit with a gift (your first Growth Guide), then a few jobs of their own
+// (Rook's lantern, Mr. Crane's mailbox: his letters come in it), so the reveals hit home. Chapter 4 ends on "The
 // boss does not like to wait"; chapter 5 opens on his letter; at the festival
 // he steps out of the car (introduced there too: chapters can be skipped when
 // their jobs are all done), comes for the bell, Reggie quits, the whole town
@@ -5692,13 +5696,14 @@ const CHAPTERS = [
           guessLine('Before we go... who do you think the Friend is?'),
           ['hattie', 'Let\'s clear that fog. And get the Mayor out of his house!', 'Let\'s go!', null, 'happy']],
       jobs: ['town1', 'town2', 'town3', 'town4', ...jobsOf('fert', 'aqua')],
-      end: [['narrator', 'That night, there is a knock at the Mayor\'s door.'],
+      end: () => [['narrator', 'That night, there is a knock at the Mayor\'s door.'],
           ['narrator', 'The Mayor opens it. A tall man in a grey coat stands in the rain.'],
           ['stranger', 'Hello, Dad.'],
           ['mayor', 'Reggie...?', null, null, 'sad'],
           ['stranger', 'You never said Mom\'s name again, Dad. Not once.', null, null, 'sad'],
           ['narrator', 'The door closes. Outside, the black car waits in the rain.'],
           ['rook', 'Hurry up, Grimsby. The boss does not like to wait.'],
+          ...(story.met ? [['narrator', 'Wait... that\'s Rook! Mr. Crane\'s kind driver?!']] : []),
           ['narrator', 'A boss? Who is Grimsby\'s boss? To be continued...', 'Next chapter!']],
       endRecap: 'Reggie knocked on the Mayor\'s door: "Hello, Dad." But who is his boss?' },
     { title: 'The Golden Bell',
@@ -5706,7 +5711,7 @@ const CHAPTERS = [
           ['mayor', 'We talked all night. Then we had a fight again. Just like before.', null, null, 'sad'],
           ['narrator', 'The Harvest Festival is coming. A new letter waits in the mailbox.', null, null, 'calm'],
           ['letter', 'Dear Mayor, on Festival Day I will buy the whole valley. No bell, no town. Ha!', null, '— Mr. Crane, boss of Grimsby Land Co.', 'angry burnt'],
-          ['mayor', 'Mr. Crane? So Reggie works for him...'],
+          story.met ? ['mayor', 'Mr. Crane? Our kind Mr. Crane?! Reggie works for HIM?', null, null, 'surprised'] : ['mayor', 'Mr. Crane? So Reggie works for him...'],
           ['mayor', 'If the bell does not ring at the festival... the families will sell.', null, null, 'sad'],
           restoration.done.includes('town6') ? ['hattie', 'But we found it! Let\'s ring it LOUD!', 'Yee-haw!']
               : guessLine('This is it. Last chance: who is the Friend?', 'Let\'s find that bell!')],
@@ -6188,13 +6193,14 @@ const STORY_BEATS = {
         ['mayor', '...Come home, come home, everyone. I never forgot her. Not one day.', null, null, 'sad'],
         ['mayor', 'I was wrong, son. You were always somebody. You were MY somebody.'],
         ['stranger', 'I don\'t want to buy the town, Dad. I want to come home.', null, '— Reggie', 'sad'],
-        ['narrator', 'The black car opens. Out steps Mr. Crane, Reggie\'s boss!'],
-        ['crane', 'Sign the papers, Reggie. You work for ME.'],
+        story.met ? ['narrator', 'The black car opens. Out steps our kind neighbor, Mr. Crane!'] : ['narrator', 'The black car opens. Out steps Mr. Crane, Reggie\'s boss!'],
+        ['crane', 'Sign the papers, Reggie. You work for ME.', null, null, 'sly'],
         ['stranger', 'Not anymore, Mr. Crane. I quit.', null, '— Reggie', 'happy'],
+        ...(story.met ? [['crane', 'Remember my gift, farmer? Every gift has a price.', null, null, 'sly']] : []),
         ['crane', 'Then I will take that bell myself. Its gold is MINE!', 'Never!'],
         ['narrator', 'The whole town steps in front of the tower. Nobody moves.', null, null, 'angry'],
-        ['rook', 'There are too many of them, Mr. Crane. Let\'s go.'],
-        ['crane', 'This is not over, farmer. I always come back.', 'We\'ll be ready!'],
+        ['rook', 'There are too many of them, Mr. Crane. Let\'s go.', null, null, 'scared'],
+        ['crane', 'This is not over, farmer. I always come back.', 'We\'ll be ready!', null, 'sly'],
         ['narrator', 'The black car speeds away. Everyone cheers! The Mayor hugs his son tight.'],
         ['narrator', 'Far away, the families hear the bell. One by one, they come home.', null, null, 'happy'],
         did('aqua80') ? ['narrator', 'Under the rose arch, Ellis and Mira dance. Bram dances with a sheep.']
@@ -6328,7 +6334,7 @@ function gossipHtml() {
 const storyQueue = [];
 
 // Which scenes have played. Saved.
-const story = { intro: false, seen: [], ended: false, hints: [], guess: null, guessPaid: false, asked: [] }; // hints: Marigold's words already said; guess: who you think the Friend is
+const story = { intro: false, seen: [], ended: false, hints: [], guess: null, guessPaid: false, asked: [], met: false }; // hints: Marigold's words already said; guess: who you think the Friend is
 // The shopkeeper's name.
 const KEEPER_NAME = 'Marigold';
 // A new game's first daily gift waits until the tutorial is over.
@@ -6364,9 +6370,47 @@ function nightTick() {
     nightTimer = setTimeout(() => setNight(false), NIGHT_LINGER);
 }
 
-// The story's two baddies, seen only in its scenes (round portraits: ASSETS.villains):
-// Mr. Crane, the boss behind Grimsby Land Co., and Rook, who drives his black car.
+// The story's two baddies: Mr. Crane, the boss behind Grimsby Land Co., and Rook, who drives
+// his black car. They come as friendly neighbours (a welcome gift, a few jobs) and the story
+// shows who they are later. They don't live in town (no house, no orders).
 const VILLAINS = { crane: 'Mr. Crane', rook: 'Rook' };
+
+// Whoever asks for a job or talks in a scene: a townsperson, Marigold, Mr. Crane or Rook.
+function personOf(id) {
+    return npcs.find(n => n.id === id) || (VILLAINS[id] && { id, name: VILLAINS[id] })
+        || (id === 'shopkeeper' ? { id: 'shopkeeper', name: KEEPER_NAME } : npcs[0]);
+}
+
+// --- THEIR FACES IN THE STORY ---
+// Whoever talks shows how they feel as they say it (their sheet of moods: ASSETS.faces). A line
+// can say so itself (its fifth part, as for Clara's face); otherwise it's read off the words: the
+// townsfolk are worried at the baddies' names, the baddies only smile. Mr. Crane and Rook have
+// fewer faces: the nearest one they have stands in.
+const FACE_MOODS = ['happy', 'calm', 'sad', 'angry', 'surprised', 'scared', 'think', 'shy', 'sly'];
+const FACE_FALLBACK = { angry: ['sly', 'sad'], scared: ['sad'], sad: ['scared'], surprised: ['happy'], shy: ['happy'], sly: ['happy'], think: [] };
+const BADDIE_NAMES = /\b(grimsby|crane|rook|grey coat|black car|parking lot)\b/gi;
+
+function speakerMood(line) {
+    const [who, text, , , own] = line;
+    const said = String(own || '').split(/\s+/).find(w => FACE_MOODS.includes(w));
+    if (said) return said;
+    const t = String(text).trim();
+    if (/\?!|!\?/.test(t)) return 'surprised';
+    const hits = re => (t.match(re) || []).length;
+    const names = hits(BADDIE_NAMES), angry = hits(MOOD_WORDS.angry) - names;
+    const happy = hits(MOOD_WORDS.happy), sad = hits(MOOD_WORDS.sad);
+    if (angry > 0 && angry >= happy && angry >= sad) return VILLAINS[who] ? 'sly' : 'angry';
+    if (names && !happy) return VILLAINS[who] ? 'sly' : 'scared';
+    if (happy || sad) return sad > happy ? 'sad' : 'happy';
+    return /\?$/.test(t) ? 'think' : 'calm';
+}
+
+function faceFor(who, mood) {
+    const set = (ASSETS.faces || {})[who];
+    if (!set) return null;
+    for (const m of [mood, ...(FACE_FALLBACK[mood] || []), 'calm']) if (set[m]) return set[m];
+    return null;
+}
 
 // --- CLARA'S FACE IN THE STORY ---
 // While someone talks (or a note is read), Clara's face shows how she feels about it: cross at the
@@ -6409,22 +6453,19 @@ function playScene(title, lines, extra = '', then = null, name = '') {
     else if (who === 'narrator' && /\bmorning\b/i.test(text)) setNight(false);
     const last = lines.length === 1;
     const book = ASSETS.story || {};
-    let art, round = false, words;
+    let art, round = false, words, face = null;
     if (who === 'note' || who === 'letter') {
         art = noteArt(lines[0]);
         const by = sign ?? (who === 'note' ? '— A Friend' : '— R. Grimsby, Grimsby Land Co.');
         words = `<p class="story-note${who === 'letter' ? ' story-letter' : ''}">${text}</p>${by ? `<p class="hint">${by}</p>` : ''}`;
     } else if (who === 'stranger') { // Reggie in person: a voice with no face
         words = `<p class="story-line story-stranger">“${text}”</p><p class="hint">${sign ?? '— The man in the grey coat'}</p>`;
-    } else if (VILLAINS[who]) {
-        art = (ASSETS.villains || {})[who];
-        round = true;
-        words = `<p class="story-line">“${text}”</p><p class="hint">— ${VILLAINS[who]}</p>`;
-    } else if (who === 'shopkeeper' || npcs.some(n => n.id === who)) {
-        const npc = npcs.find(n => n.id === who), bust = (ASSETS.bust || {})[who];
-        art = bust || npcPicture(npc);
-        round = !bust;
-        words = `<p class="story-line">“${text}”</p><p class="hint">— ${npc ? npc.name : KEEPER_NAME}</p>`;
+    } else if (VILLAINS[who] || who === 'shopkeeper' || npcs.some(n => n.id === who)) {
+        const person = personOf(who), bust = (ASSETS.bust || {})[who];
+        face = faceFor(who, speakerMood(lines[0]));
+        art = face || bust || npcPicture(person);
+        round = !face && !bust;
+        words = `<p class="story-line">“${text}”</p><p class="hint">— ${person.name}</p>`;
     } else { // the narrator
         art = book.book;
         words = `<p class="story-narration">${text}</p>`;
@@ -6434,11 +6475,12 @@ function playScene(title, lines, extra = '', then = null, name = '') {
     // A choice: each answer has its own reply, then the scene goes on.
     const actions = Array.isArray(answer)
         ? answer.map((c, i) => ({ label: c.label, primary: i === 0, half: answer.length > 2,
-            onClick: () => { if (c.guess) story.guess = c.guess; next([...(c.reply || []), ...rest]); } }))
+            onClick: () => { if (c.guess) story.guess = c.guess; if (c.then) c.then(); next([...(c.reply || []), ...rest]); } }))
         : [{ label: answer || 'OK!', primary: true, onClick: () => next(rest) }];
     showDialog({
         art,
         artRound: round,
+        artFace: !!face,
         title,
         body: `${name ? `<p class="story-chapter">${name}</p>` : ''}${words}${last ? extra : ''}`,
         actions,
@@ -6488,7 +6530,7 @@ function playOpening() {
         <div class="op-title"><h1>Merge<br><span>Keeper</span></h1><p>Tap to start</p>${pose('wave') ? `<img class="op-hero" src="${pose('wave')}" alt="">` : ''}</div>
         <p class="op-caption"></p>
         <div class="op-friends">${['shopkeeper', 'hattie', 'ruby', 'mayor', 'finn', 'poppy'].map((id, i) =>
-            `<img src="${ASSETS.characters[id] || (ASSETS.bust || {})[id]}" alt="" style="--i:${i}">`).join('')}</div>
+            `<img src="${ASSETS.characters[id] || (ASSETS.bust || {})[id]}" alt="" style="--i:${i};--s:${PERSON_SCALE[id] || 1}">`).join('')}</div>
         <div class="op-arrive"><img src="${ASSETS.hero.stand}" alt=""></div>
         <div class="op-card"></div>
         <div class="op-wall"><i></i><i></i></div>
@@ -6759,8 +6801,38 @@ function askScene(task) {
         [who, `${where} ${unlocks[land] ? 'Can you grow one for me?' : 'Can you buy it in the Market?'}`, unlocks[land] ? 'I will!' : 'Let\'s go!', null, 'happy']];
 }
 
+// Mr. Crane and Rook drop by, friendly, with a welcome gift: your first Growth Guide (or, if you
+// have it already, its price in coins).
+function welcomeScene() {
+    const guide = maxTier < 4;
+    return [['narrator', 'A shiny black car stops at the gate. A man waves hello.', null, null, 'calm'],
+        ['crane', 'Hello, neighbor! I\'m Mr. Crane. I love this valley so much.', null, null, 'happy'],
+        ['rook', 'I\'m Rook, his driver. We brought you a welcome gift!', null, null, 'happy'],
+        ['crane', guide ? 'A Growth Guide! Now everything on your farm can grow bigger.' : 'A bag of coins! For your farm. Every farmer needs a little help.',
+            [{ label: 'Thank you!', then: welcomeGift }], null, 'happy'],
+        ['rook', 'Mr. Crane helps everyone here. Need anything? Just ask!', 'So kind!', null, 'happy']];
+}
+
+function welcomeGift() {
+    if (maxTier < 4) {
+        maxTier = 4;
+        initTown();
+        toast(`📘 A Growth Guide! You can now merge up to tier ${maxTier}!`, 'good');
+    } else {
+        res.money += guideCost(4);
+        toast(`💰 +${guideCost(4)} coins from Mr. Crane!`, 'good');
+    }
+    sfx('buy');
+    updateUI();
+    saveGame();
+}
+
 function checkTasks() {
     openTasks().forEach(task => {
+        if (VILLAINS[task.who] && !story.met && !story.seen.includes(4)) {
+            story.met = true;
+            storyQueue.push(welcomeScene());
+        }
         if (ASK_SCENES[task.id] && !story.asked.includes(task.id)) { // someone asks for the next land's things
             story.asked.push(task.id);
             storyQueue.push(askScene(task));
@@ -6808,7 +6880,7 @@ function completeTask(id, quiet = false) {
     fillJar(GEM_JAR.perJob);
     delete restoration.baselines[task.id];
     lastSale = null;
-    const npc = npcs.find(n => n.id === task.who);
+    const npc = personOf(task.who);
     cheerPerson(task.who);
     const restored = landRestored(task.land);
     const zone = task.zone && ZONE[task.zone];
@@ -6903,7 +6975,7 @@ function openTaskLog() {
         const heading = ch !== chapter ? `<h3 class="chapter-h">📖 Chapter ${ch + 1}: ${CHAPTERS[ch].title}</h3>` : '';
         chapter = ch;
         return `${heading}<div class="task-row${ready ? ' ready' : ''}">
-                    <img class="face" src="${npcPicture(npcs.find(n => n.id === task.who))}" alt="">
+                    <img class="face" src="${npcPicture(personOf(task.who))}" alt="">
                     <div class="task-body">
                         <b>${task.name}${CLUES.some(c => c.task === task.id) || MAP_PIECES.includes(task.id) ? ' 🔍' : task.story ? ' 📖' : ''}</b> <small>${landName(task.land)} ${done}/${landTasks(task.land).length}</small>
                         <div class="needs">${task.needs.map(n => needLabel(task, n)).join('')}</div>
@@ -6999,7 +7071,7 @@ const MARKET_LAYOUT = {
         { x: 7,  y: 17, w: 24 }, { x: 38, y: 17, w: 24 }, { x: 69, y: 17, w: 24 },
         { x: 7,  y: 36, w: 24 }, { x: 38, y: 36, w: 24 }, { x: 69, y: 36, w: 24 },
     ],
-    shopkeeper: { x: 36, y: 50, w: 28 },
+    shopkeeper: { x: 38.2, y: 50, w: 23.5 },
     counter:    { x: 2,  y: 64, w: 96 },
     upgrade:    { x: 9,  y: 58, w: 22 },
 };
@@ -7069,7 +7141,7 @@ function addTag(el, className, html) {
 
 // sale: the sales director's trial its ways belong to; an action's `sale` is
 // its way (arm), `waitFor` what finishes it ('ad', or a product id).
-function showDialog({ art, artRound = false, title, body, actions, sheet = false, kind = '', sale = null, face = null }) {
+function showDialog({ art, artRound = false, artFace = false, title, body, actions, sheet = false, kind = '', sale = null, face = null }) {
     Sales.closed(); // the popup this one replaces: its ways not taken count as a no
     dialogEl.classList.toggle('sheet', sheet); // a card sliding up from the bottom
     dialogEl.dataset.kind = kind; // for a popup's own layout (the Season Pass's tall track)
@@ -7082,6 +7154,9 @@ function showDialog({ art, artRound = false, title, body, actions, sheet = false
     dialogArt.hidden = !art;
     if (art) dialogArt.src = art;
     dialogArt.classList.toggle('round', artRound);
+    // Someone talking: their face (a head and shoulders), or them from the waist up; both by height.
+    dialogArt.classList.toggle('face', artFace);
+    dialogArt.classList.toggle('bust', !artFace && !artRound && !!art && Object.values(ASSETS.bust || {}).includes(art));
     // Clara's face, how she feels about what's said (the story's scenes).
     const faceEl = document.getElementById('dialog-face');
     if (faceEl) {
@@ -11838,6 +11913,7 @@ function applySave(save) {
     if (!Array.isArray(restoration.done)) restoration.done = [];
     if (!Array.isArray(story.seen)) story.seen = [];
     if (!Array.isArray(story.asked)) story.asked = [];
+    if (typeof story.met !== 'boolean') story.met = false;
     if (!Array.isArray(inventory.items)) inventory.items = [];
     Object.keys(grids).forEach(mode => { if (!Array.isArray(crates[mode])) crates[mode] = []; });
 }

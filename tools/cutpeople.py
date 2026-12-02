@@ -5,6 +5,8 @@
     python3 tools/cutpeople.py --portrait <sheet> <pose> <out.webp> [size top]
     python3 tools/cutpeople.py --faces <sheet> <out_dir> <name1> <name2> <name3> <name4>
     python3 tools/cutpeople.py --poses <sheet> <out_dir> <name1> ... <name8>
+    python3 tools/cutpeople.py --body <picture> <out_dir> [waist] [--erase x0,y0,x1,y1 ...] [--hair x0,y0,x1,y1]
+    python3 tools/cutpeople.py --moods <sheet> <out_dir> <mood1> ... [--portrait size top]
 
 From <Name_Prefix>_Character_Reference.png (a sheet on plain paper: a big figure
 on the left, four standing figures turning round along the top, a big portrait
@@ -41,6 +43,20 @@ reading order: Clara's moods in the story's scenes.
 With --poses it cuts every figure of a sheet of poses on flat magenta (two rows,
 named in reading order) at the sheet's own scale, so they match in size, and prints
 each one's height and where across it her feet are: Clara's poses on the map.
+
+With --body it cuts one big full-body picture (December 2026's grown-up bodies, one person
+on flat magenta, white or cream) into stand3.webp (420 tall: standing in town, on the lands,
+in the Market) and bust3.webp (from the waist up, 400 tall: dialogs). waist: how far down
+the figure the bust ends (0.47). Only the biggest shape is kept (a stray copy of a head
+goes). --erase clears boxes of the picture first (a fishing rod sticking out); --hair
+paints over what crosses dark hair inside a box with the hair around it (the rod's middle,
+across a ponytail), keeping the hair's own outline.
+
+With --moods it cuts a sheet of head-and-shoulders moods (on any flat colour, reading
+order, '-' skips one) into face_<mood>.webp cut-outs (420 on the longer side: the person's
+face as they talk in the story) and portrait3.webp, the calm one in a square on cream (256:
+their round frame). --portrait: the square's side as a share of the drawing's height (0.8),
+and how far above the top of the head it starts, the same way (0.02).
 
 With --views it writes only the third and fourth standing figures of a magenta sheet,
 side2.webp (from the side, facing right) and back2.webp (from behind), at the standing
@@ -338,7 +354,129 @@ def poses(path, out_dir, names):
         print(f'    {name}: height {fig.height}, feet at {legs.mean() / fig.width:.3f} across')
 
 
+def grow(mask, r):
+    """A mask grown by r pixels (a diamond)."""
+    for _ in range(r):
+        p = np.pad(mask, 1)
+        mask = p[1:-1, 1:-1] | p[:-2, 1:-1] | p[2:, 1:-1] | p[1:-1, :-2] | p[1:-1, 2:]
+    return mask
+
+
+def shrink(mask, r):
+    return ~grow(~mask, r)
+
+
+def body(path, out_dir, waist=WAIST, erase=(), hair=None):
+    """One big full-body picture: stand3.webp and bust3.webp."""
+    img = Image.open(path).convert('RGB')
+    paper = paper_of(img)
+    a = np.asarray(img).copy()
+    for x0, y0, x1, y1 in erase:
+        a[y0:y1, x0:x1] = paper.round().astype(np.uint8)
+    if hair:
+        # Across dark hair: what isn't hair (a rod's brown, its tan grip, a light line) is
+        # painted over with the hair around it, inside the hair's own outline; outside it, paper.
+        x0, y0, x1, y1 = hair
+        box = a[y0:y1, x0:x1].astype(int)
+        dark = (box.max(-1) < 120) & (box[..., 2] >= box[..., 0] - 12)
+        dark = grow(shrink(dark, 2), 2)  # not the rod's thin dark outline
+        inside = shrink(grow(dark, 16), 16)
+        known = dark.copy()
+        fill = box.astype(float)
+        while True:
+            todo = inside & ~known
+            if not todo.any():
+                break
+            p = np.pad(known, 1)
+            near = p[:-2, 1:-1] | p[2:, 1:-1] | p[1:-1, :-2] | p[1:-1, 2:]
+            edge = todo & near
+            if not edge.any():
+                break
+            pf, pk = np.pad(fill, ((1, 1), (1, 1), (0, 0))), np.pad(known, 1).astype(float)
+            total = sum(pf[dy:dy + fill.shape[0], dx:dx + fill.shape[1]] * pk[dy:dy + fill.shape[0], dx:dx + fill.shape[1], None]
+                        for dy, dx in ((0, 1), (2, 1), (1, 0), (1, 2)))
+            count = sum(pk[dy:dy + fill.shape[0], dx:dx + fill.shape[1]] for dy, dx in ((0, 1), (2, 1), (1, 0), (1, 2)))
+            fill[edge] = total[edge] / np.maximum(count[edge], 1)[:, None]
+            known |= edge
+        box = np.where(inside[..., None], fill, paper).round().astype(np.uint8)
+        a[y0:y1, x0:x1] = box
+    img = Image.fromarray(a)
+    box = max(figures(img, paper), key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
+    fig = cut_keyed(img, box, paper) if keyed(paper) else cut(img, box, paper)
+    if not keyed(paper):  # keep only the biggest shape here too
+        al = np.asarray(fig)[..., 3] > 128
+        h, w = al.shape
+        lab = np.zeros((h, w), np.int32)
+        sizes = [0]
+        for sy, sx in zip(*np.nonzero(al)):
+            if lab[sy, sx]:
+                continue
+            sizes.append(0)
+            n = len(sizes) - 1
+            lab[sy, sx] = n
+            todo = deque([(sy, sx)])
+            while todo:
+                y, x = todo.popleft()
+                sizes[n] += 1
+                for yy, xx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                    if 0 <= yy < h and 0 <= xx < w and al[yy, xx] and not lab[yy, xx]:
+                        lab[yy, xx] = n
+                        todo.append((yy, xx))
+        keep = grow(lab == int(np.argmax(sizes)), 2)
+        arr = np.asarray(fig).copy()
+        arr[..., 3] = (arr[..., 3] * keep).astype(np.uint8)
+        fig = Image.fromarray(arr, 'RGBA')
+        fig = fig.crop(fig.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox())
+    os.makedirs(out_dir, exist_ok=True)
+    stand = fig.resize((round(fig.width * 420 / fig.height), 420), Image.LANCZOS)
+    save(stand, os.path.join(out_dir, 'stand3.webp'))
+    print(f'  aspect {stand.width}/{stand.height}')
+    bust = bust_of(fig, waist)
+    bust = bust.resize((round(bust.width * 400 / bust.height), 400), Image.LANCZOS)
+    save(bust, os.path.join(out_dir, 'bust3.webp'))
+
+
+def moods(path, out_dir, names, size=0.8, top=0.02):
+    """A sheet of moods: face_<mood>.webp cut-outs, and portrait3.webp from the calm one."""
+    import subprocess
+    here = os.path.dirname(os.path.abspath(__file__))
+    subprocess.run([sys.executable, os.path.join(here, 'cuticons.py'), path, out_dir,
+                    *[n if n == '-' else 'face_' + n for n in names], '--size', '420', '--clean'], check=True)
+    fig = Image.open(os.path.join(out_dir, 'face_calm.webp')).convert('RGBA')
+    a = np.asarray(fig)[..., 3] > 128
+    h, w = a.shape
+    head_top = int(np.argmax(a.any(axis=1)))
+    upper = a[head_top:head_top + int(0.55 * h)]
+    xs = np.nonzero(upper)[1]
+    side = int(size * h)
+    cx = int(round(xs.mean()))
+    x0, y0 = cx - side // 2, head_top - int(top * h)
+    sq = Image.new('RGBA', (side, side), CREAM + (255,))
+    sq.alpha_composite(fig.crop((x0, y0, x0 + side, y0 + side)))
+    save(sq.convert('RGB').resize((256, 256), Image.LANCZOS), os.path.join(out_dir, 'portrait3.webp'))
+
+
 def main():
+    if sys.argv[1] == '--body':
+        args = sys.argv[2:]
+        erase, hair = [], None
+        while '--erase' in args:
+            i = args.index('--erase')
+            erase.append(tuple(int(v) for v in args[i + 1].split(',')))
+            del args[i:i + 2]
+        if '--hair' in args:
+            i = args.index('--hair')
+            hair = tuple(int(v) for v in args[i + 1].split(','))
+            del args[i:i + 2]
+        return body(args[0], args[1], float(args[2]) if len(args) > 2 else WAIST, erase, hair)
+    if sys.argv[1] == '--moods':
+        args = sys.argv[2:]
+        size, top = 0.8, 0.02
+        if '--portrait' in args:
+            i = args.index('--portrait')
+            size, top = float(args[i + 1]), float(args[i + 2])
+            del args[i:i + 3]
+        return moods(args[0], args[1], args[2:], size, top)
     if sys.argv[1] == '--faces':
         return faces(sys.argv[2], sys.argv[3], sys.argv[4:])
     if sys.argv[1] == '--poses':

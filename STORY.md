@@ -34,17 +34,26 @@ night ("Ding, dong, the day is done. Come home, come home, everyone."). It is to
 
 ## The baddies behind it
 
-Behind Grimsby Land Co. is **Mr. Crane**, an old man in a blue suit with a white bow tie: Reggie works for him, and he
-wants the bell for its gold. **Rook**, his driver (a lady in goggles), watches the farm from the black car. They are only
-seen in the story's scenes (round portraits, `VILLAINS` in `game.js`).
+Behind Grimsby Land Co. is **Mr. Crane**, a charming, handsome neighbour in his forties (navy jacket, a gold bird pin):
+Reggie works for him, and he wants the bell for its gold. **Rook**, his driver (a lady in goggles), watches the farm from
+the black car. They look as nice as everyone else and come early as friends, so the reveals hit home:
+- Chapter 1, just before their first job: the welcome visit. "A shiny black car stops at the gate." Mr. Crane: "Hello,
+  neighbor! I love this valley so much." Rook: "We brought you a welcome gift!": your first Growth Guide (or its price
+  in coins, if you have it). "Mr. Crane helps everyone here. Need anything? Just ask!" (`welcomeScene` in `game.js`;
+  `story.met` once it has played. A save already past chapter 4 never meets them, and hears the old lines.)
+- Their jobs: Rook's lantern ("Now I can see your farm from the road."), Mr. Crane's mailbox ("Now I can write you
+  letters.": Grimsby's first letter comes in it) and the old sacks ("Money fixes everything!").
 - Chapter 2's cliffhanger: a lady in goggles stays at the wheel of the black car, staring at your farm.
 - Chapter 3: she writes in a little black book. That night, from the windmill, a pair of goggles shines behind the
   wheel as the car follows the Friend's lantern ("That car is following our Friend!").
-- Chapter 4's cliffhanger, at the Mayor's door: Rook: "Hurry up, Grimsby. The boss does not like to wait." Who is the boss?
-- Chapter 5 opens on a new letter, signed Mr. Crane, boss of Grimsby Land Co.: "So Reggie works for him..."
-- The festival: "The black car opens. Out steps Mr. Crane, Reggie's boss!" (he's introduced there too: a chapter whose
+- Chapter 4's cliffhanger, at the Mayor's door: Rook: "Hurry up, Grimsby. The boss does not like to wait." "Wait...
+  that's Rook! Mr. Crane's kind driver?!" Who is the boss?
+- Chapter 5 opens on a new letter, signed Mr. Crane, boss of Grimsby Land Co.: "Mr. Crane? Our kind Mr. Crane?! Reggie
+  works for HIM?"
+- The festival: "The black car opens. Out steps our kind neighbor, Mr. Crane!" (for a save that never met him: "Out
+  steps Mr. Crane, Reggie's boss!", and he's introduced there too: a chapter whose
   jobs are all done before it opens is skipped, its scenes with it). "Sign the papers, Reggie. You work for ME."; Reggie
-  quits; Crane goes for the bell's gold, and you answer "Never!"; the whole town steps in front of the tower; Rook:
+  quits; "Remember my gift, farmer? Every gift has a price."; Crane goes for the bell's gold, and you answer "Never!"; the whole town steps in front of the tower; Rook:
   "There are too many of them, Mr. Crane."; Crane: "This is not over, farmer. I always come back." ("We'll be ready!").
   The car speeds away and everyone cheers. The ending itself stays warm.
 
@@ -63,8 +72,8 @@ keep the first cast's ids (saves and story lines use them): `ruby` is Ellis, `ha
 | Mae Bloombarrow (florist) | small, red curls, pink headscarf, flowery apron, watering can, rain boots | dreamy, kind, notices small things (smells cinnamon) | talks to plants |
 | Marigold (shopkeeper) | red hair, green dress, apron | sweet, chatty, "dear", "Hee hee!" | the Friend; slips once ("silver" key) |
 | Mr. Grimsby (Reggie Bramble, the Mayor's son) | never seen: grey coat, city shoes, black car | grey typed letters, cold and pushy; in person a quiet voice that sings his mom's song | wants the land, and his mom's bell; works for Mr. Crane; quits and comes home at the festival |
-| Mr. Crane (the boss) | an old man with silver hair, a blue three-piece suit, a white bow tie | soft and cold: "You work for ME." | wants the bell's gold; driven off at the festival; "I always come back" |
-| Rook (his driver) | a lady in goggles, long black hair | short and sharp: "The boss does not like to wait." | watches the farm from the black car, follows the Friend's lantern |
+| Mr. Crane (the boss) | a handsome man in his forties: dark hair grey at the sides, navy jacket, white open-collar shirt, a gold bird pin | warm and charming as a neighbour; soft and cold when it shows: "You work for ME." | befriends you with a gift; wants the bell's gold; driven off at the festival; "I always come back" |
+| Rook (his driver) | a pretty young woman in a leather aviator cap with brass goggles, a black bob, a dark-red scarf | bright and friendly, then short and sharp: "The boss does not like to wait." | watches the farm from the black car, follows the Friend's lantern |
 
 ## Fair-play clues (all point to Marigold)
 

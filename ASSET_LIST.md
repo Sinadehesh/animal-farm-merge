@@ -58,33 +58,37 @@ Her earlier pictures are kept, not used: the store icon's girl (`strawhat.webp`,
 and the cartoon look (`stand2.webp`, `side2.webp`, `back2.webp`). `assets/raw/hero/stand.jpg` is the standing pose
 drawn bigger (not used: the sheet's own keeps every pose the same size).
 
-The townsfolk stand at their doors on the town square. Their art is a **character reference** per person (a big figure on the
-left, standing figures turning round along the top, a big portrait under them; Clara's and the Mayor's in the Drive
-folder "characters for merge keeper", the others' sent in the chat). `tools/cutpeople.py` cuts each into
-`assets/people/<name>/`: `stand.webp` (the first standing figure, facing you, on the map), `bust.webp` (the big
-figure from the waist up: dialogs and story scenes) and `portrait.webp` (the big portrait: tasks, orders and
-lists). They're listed in `hero`, `characters`, `bust` and `portraits` in `assets.js`.
+The townsfolk stand at their doors on the town square. Since December 2026 each person's art is two pictures from the
+owner (prompts in `CHARACTER_SHEETS.md`), saved in `assets/raw/people/`:
 
-The cast is being redrawn in the plots' cartoon look (their painted look didn't fit the map), one sheet each on flat
-magenta (prompt in ASSETS.md, section 7), saved as `assets/raw/people/<Name>_Character_Reference.png`. `cutpeople.py`
-keys those out and names their pictures `stand2.webp`, `bust2.webp` and `portrait2.webp`.
+- **Character**, `<Name>_Character.*`: one big full-body figure. `python3 tools/cutpeople.py --body <picture>
+  assets/people/<dir> [waist] [--erase x0,y0,x1,y1] [--hair x0,y0,x1,y1]` cuts it into `stand3.webp` (420 tall:
+  standing in town, at jobs, in the Market, in the opening) and `bust3.webp` (from the waist up, 400 tall: dialogs).
+  Mira's fishing rod is cut off hers (`--erase 0,0,262,330 --erase 678,430,1024,700 --hair 258,140,352,330`); Rook's
+  stray copy of her head goes by itself (only the biggest shape is kept). Waists: Mayor, Bram, Marigold 0.5; Mae 0.52;
+  Mira 0.48; Ellis, Crane, Rook 0.47. Their widths are in `standAspect` in `assets.js`: they're all sized by height
+  (`PERSON_SCALE` in `game.js`: the men about the same, the women a little shorter).
+- **Faces**, `<Name>_Faces.*`: a sheet of moods (happy, calm, sad, angry, surprised, scared, think, shy).
+  `python3 tools/cutpeople.py --moods <sheet> assets/people/<dir> <moods...> --portrait <size> <top>` cuts each into
+  `face_<mood>.webp` (their face as they talk in the story: `faces` in `assets.js`) and the calm one into
+  `portrait3.webp` (their round frame: tasks, orders, lists). Portraits: Mayor 0.86 0.03, Bram 0.9 0, Ellis 0.86 0.03,
+  Mira and Mae 0.86 0, Marigold 0.8 -0.12, Crane 0.72 0.03, Rook 0.66 0.03.
 
-| | Character | Standing | Waist up | Portrait |
+| | Character | Standing + waist up | Faces | Portrait |
 |---|---|---|---|---|
-| ✅ | Clara Everhart, the player (`hero`): the straw-hat girl of the sheet of poses | ✅ 8 poses (`assets/people/clara/poses/`; she walks in pieces of `stand.webp`) · ⬜ drawn walking pictures (optional) | (not used) | ✅ 4 moods (`face_calm`, `face_happy`, `face_sad`, `face_angry`) |
-| ✅ | the Village Mayor, Mayor Bramble (`mayor`), in the cartoon look | ✅ | ✅ | ✅ |
-| ✅ | Bram Goodbarrel, the rancher (`hattie`), in the cartoon look | ✅ | ✅ | ✅ |
-| ✅ | Ellis Spokewell, the carpenter (`ruby`), in the cartoon look | ✅ | ✅ | ✅ |
-| ✅ | Mira Quayle, the fisher (`finn`), in the cartoon look | ✅ | ✅ | ✅ |
-| ✅ | Mae Bloombarrow, the florist (`poppy`), in the cartoon look | ✅ | ✅ | ✅ |
-| ✅ | Marigold, the Market shopkeeper (`shopkeeper`), in the cartoon look | ✅ | ✅ | ✅ |
-| ✅ | Mr. Crane, the boss behind Grimsby Land Co. (`villains.crane`, story scenes only) | (not used) | (not used) | ✅ `assets/people/crane/portrait.webp` |
-| ✅ | Rook, his driver, the lady in goggles (`villains.rook`, story scenes only) | (not used) | (not used) | ✅ `assets/people/rook/portrait2.webp` (her face) |
+| ✅ | Clara Everhart, the player (`hero`): the straw-hat girl of the sheet of poses | ✅ 8 poses (`assets/people/clara/poses/`; she walks in pieces of `stand.webp`) · ⬜ drawn walking pictures (optional) | ✅ 4 moods (`face_calm`, `face_happy`, `face_sad`, `face_angry`) | (her calm face) |
+| ✅ | the Village Mayor, Mayor Bramble (`mayor`), `assets/people/mayor/` | ✅ | ✅ all 8 | ✅ |
+| ✅ | Bram Goodbarrel, the rancher (`hattie`), `assets/people/bram/` | ✅ | ✅ all 8 | ✅ |
+| ✅ | Ellis Spokewell, the carpenter (`ruby`), `assets/people/ellis/` | ✅ | ✅ all 8 | ✅ |
+| ✅ | Mira Quayle, the fisher (`finn`), `assets/people/mira/` | ✅ (rod cut off) | ✅ all 8 | ✅ |
+| ✅ | Mae Bloombarrow, the florist (`poppy`), `assets/people/mae/` | ✅ | ✅ all 8 | ✅ |
+| ✅ | Marigold, the Market shopkeeper (`shopkeeper`), `assets/people/marigold/` | ✅ | ✅ all 8 | ✅ |
+| ✅ | Mr. Crane, the boss behind Grimsby Land Co. (`crane`): a friendly neighbour until the story shows who he is | ✅ | 🟡 5 of 8 (happy, calm, sad, scared, sly: no angry, surprised, think or shy; the nearest stands in) | ✅ |
+| ✅ | Rook, his driver, the lady in goggles (`rook`) | ✅ | 🟡 7 of 8 (happy, calm, sad, angry, surprised, think, sly: her moods are mild) | ✅ |
 
-The story's two baddies come from the owner's sheets of eight poses on magenta, `assets/raw/people/Crane_Poses.jpg`
-and `Rook_Poses.jpg` (small: each figure about 100 px wide, so only a round head-and-shoulders portrait is cut, by
-`python3 tools/cutpeople.py --portrait <sheet> <pose> <out.webp> [size top]`: Crane pose 1; Rook pose 7, size 0.25,
-top 0.03, just her face, goggles and hair). Bigger sheets would let them have waist-up pictures like the townsfolk.
+`Bram_Goodbarrel_Poses.jpg` (eight poses, the old short shape) is kept, not used: poses for the townsfolk wait for
+sheets in the new grown-up shape. The old sheets (`*_Character_Reference.png`, `Crane_Poses.jpg`, `Rook_Poses.jpg`)
+are kept too; their pictures (`stand2`, `bust2`, `portrait2`) are gone.
 
 ## 5. Props
 

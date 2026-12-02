@@ -1,7 +1,7 @@
 """Cut a sheet of icons on flat magenta into one picture each, by name.
 
 Usage:
-    python3 tools/cuticons.py <sheet> <out_dir> <name1> <name2> ... [--size 256] [--join]
+    python3 tools/cuticons.py <sheet> <out_dir> <name1> <name2> ... [--size 256] [--join] [--clean]
 
 Names go in reading order: the top row left to right, then the next row. A name
 of '-' skips that icon (a sheet that draws one twice). The background goes by its
@@ -9,6 +9,9 @@ colour (the median of the sheet's border), with soft edges, and the magenta mixe
 into the rim is taken back out, like tools/cutprops.py. Small bits (sparkles, a
 puff of smoke) go with the nearest big shape. Each icon is cropped to itself with
 a small margin and made at most --size px on its longer side, as .webp.
+With --clean (people's faces), patches of a magenta background caught inside a drawing
+(between curls: close to its colour) go see-through too, and strong magenta-purple is taken
+out everywhere, not only in the soft rim.
 """
 import os
 import sys
@@ -49,6 +52,9 @@ def main():
     join = '--join' in args
     if join:
         args.remove('--join')
+    clean = '--clean' in args
+    if clean:
+        args.remove('--clean')
     if '--size' in args:
         i = args.index('--size')
         size = int(args[i + 1])
@@ -82,12 +88,23 @@ def main():
             if 0 <= yy < h and 0 <= xx < w and near[yy, xx] and not outside[yy, xx]:
                 outside[yy, xx] = True
                 todo.append((yy, xx))
-    alpha = np.where(outside, alpha, 1.0)
+    inside_alpha = 1.0
+    if clean and paper.max() - paper.min() > 100:
+        # Patches of the background shut in by the drawing (between curls): only what is
+        # almost exactly its colour, in patches big enough not to be a highlight.
+        dist = np.sqrt(((rgb - paper) ** 2).sum(-1))
+        pocket = ~outside & (dist < 36)
+        lab, sizes = label(pocket)
+        big = np.isin(lab, [i for i, n in enumerate(sizes) if i and n >= 12])
+        inside_alpha = np.where(big, alpha, 1.0)
+    alpha = np.where(outside, alpha, inside_alpha)
     fg = np.clip(paper + (rgb - paper) / np.maximum(alpha, 0.2)[..., None], 0, 255)
     # The magenta left in the rim (outline, soft edges): out of magenta-purple pixels only.
     hue = np.asarray(Image.fromarray(fg.astype(np.uint8)).convert('HSV'))[..., 0] * (360 / 255)
     spill = np.minimum(fg[..., 0], fg[..., 2]) - fg[..., 1]
-    fix = (alpha < 1) & (spill > 0) & (hue >= 285) & (hue <= 335)
+    # With --clean, anywhere: strong magenta-purple in a face is the background showing through.
+    near_edge = (alpha < 1) | (clean & (spill > 25))
+    fix = near_edge & (spill > 0) & (hue >= 285) & (hue <= 335)
     fg[..., 0] = np.where(fix, fg[..., 0] - spill, fg[..., 0])
     fg[..., 2] = np.where(fix, fg[..., 2] - spill, fg[..., 2])
 

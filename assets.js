@@ -3,6 +3,10 @@
 // new file into assets/ and change its path below; game.js never hard-codes paths.
 // See ASSETS.md for the art style, sizes and prompts.
 
+// Someone's faces by mood: assets/people/<dir>/face_<mood>.webp.
+const ALL_MOODS = ['happy', 'calm', 'sad', 'angry', 'surprised', 'scared', 'think', 'shy'];
+const moodFaces = (dir, moods) => Object.fromEntries(moods.map(m => [m, `assets/people/${dir}/face_${m}.webp`]));
+
 const ASSETS = {
     // Full-screen backgrounds (9:16). Leave the spots where buildings sit empty;
     // buildings are separate sprites so they stay clickable.
@@ -357,42 +361,64 @@ const ASSETS = {
     // Townsfolk (keyed by NPC id) and the market shopkeeper, standing, facing you. They are
     // the new cast (see hero above): Bram runs the ranch, Ellis the carpenter's, Mira the fish
     // shop, Mae the flower shop and Marigold the market.
+    // The cast, standing (all 420 tall), from the owner's full-body pictures of December 2026
+    // (assets/raw/people/<Name>_Character.*, cut by tools/cutpeople.py --body). Mr. Crane and
+    // Rook too, now friendly neighbours who give a few jobs before the story shows who they are.
     characters: {
-        mayor: 'assets/people/mayor/stand2.webp',
-        hattie: 'assets/people/bram/stand2.webp',
-        ruby: 'assets/people/ellis/stand2.webp',
-        finn: 'assets/people/mira/stand2.webp',
-        poppy: 'assets/people/mae/stand2.webp',
-        shopkeeper: 'assets/people/marigold/stand2.webp',
+        mayor: 'assets/people/mayor/stand3.webp',
+        hattie: 'assets/people/bram/stand3.webp',
+        ruby: 'assets/people/ellis/stand3.webp',
+        finn: 'assets/people/mira/stand3.webp',
+        poppy: 'assets/people/mae/stand3.webp',
+        shopkeeper: 'assets/people/marigold/stand3.webp',
+        crane: 'assets/people/crane/stand3.webp',
+        rook: 'assets/people/rook/stand3.webp',
     },
+    // Each standing picture's width / height, to size them all by height.
+    standAspect: { mayor: 277 / 420, hattie: 232 / 420, ruby: 178 / 420, finn: 178 / 420, poppy: 188 / 420, shopkeeper: 168 / 420, crane: 150 / 420, rook: 130 / 420 },
 
     // Head-and-shoulders portraits, shown in a round frame (cards, the town,
-    // popups). null = frame the full-body drawing above instead.
+    // popups): each one's calm face off their sheet of moods (portrait3.webp).
     portraits: {
-        mayor: 'assets/people/mayor/portrait2.webp',
-        hattie: 'assets/people/bram/portrait2.webp',
-        ruby: 'assets/people/ellis/portrait2.webp',
-        finn: 'assets/people/mira/portrait2.webp',
-        poppy: 'assets/people/mae/portrait2.webp',
-        shopkeeper: 'assets/people/marigold/portrait2.webp',
+        mayor: 'assets/people/mayor/portrait3.webp',
+        hattie: 'assets/people/bram/portrait3.webp',
+        ruby: 'assets/people/ellis/portrait3.webp',
+        finn: 'assets/people/mira/portrait3.webp',
+        poppy: 'assets/people/mae/portrait3.webp',
+        shopkeeper: 'assets/people/marigold/portrait3.webp',
+        crane: 'assets/people/crane/portrait3.webp',
+        rook: 'assets/people/rook/portrait3.webp',
     },
-    // The story's two baddies, only ever seen in its scenes (VILLAINS in game.js): round
-    // portraits cut by tools/cutpeople.py --portrait from the owner's sheets of poses
-    // (assets/raw/people/Crane_Poses.jpg, pose 1; Rook_Poses.jpg, pose 7, size 0.25, top 0.03: her face).
+    // Mr. Crane and Rook (VILLAINS in game.js), in the same round frame.
     villains: {
-        crane: 'assets/people/crane/portrait.webp',
-        rook: 'assets/people/rook/portrait2.webp',
+        crane: 'assets/people/crane/portrait3.webp',
+        rook: 'assets/people/rook/portrait3.webp',
     },
 
-    // The same people from the waist up (dialogs and story scenes), and full body cheering
-    // (after a fix). null or missing = the portrait instead.
+    // The same people from the waist up (dialogs), and full body cheering (after a fix).
+    // null or missing = the portrait instead.
     bust: {
-        mayor: 'assets/people/mayor/bust2.webp',
-        hattie: 'assets/people/bram/bust2.webp',
-        ruby: 'assets/people/ellis/bust2.webp',
-        finn: 'assets/people/mira/bust2.webp',
-        poppy: 'assets/people/mae/bust2.webp',
-        shopkeeper: 'assets/people/marigold/bust2.webp',
+        mayor: 'assets/people/mayor/bust3.webp',
+        hattie: 'assets/people/bram/bust3.webp',
+        ruby: 'assets/people/ellis/bust3.webp',
+        finn: 'assets/people/mira/bust3.webp',
+        poppy: 'assets/people/mae/bust3.webp',
+        shopkeeper: 'assets/people/marigold/bust3.webp',
+        crane: 'assets/people/crane/bust3.webp',
+        rook: 'assets/people/rook/bust3.webp',
+    },
+    // Their faces as they talk in the story, by mood (cut by tools/cutpeople.py --moods from
+    // their sheets of moods). Mr. Crane's and Rook's sheets have fewer: the game uses the
+    // nearest one they have (FACE_FALLBACK in game.js).
+    faces: {
+        mayor: moodFaces('mayor', ALL_MOODS),
+        hattie: moodFaces('bram', ALL_MOODS),
+        ruby: moodFaces('ellis', ALL_MOODS),
+        finn: moodFaces('mira', ALL_MOODS),
+        poppy: moodFaces('mae', ALL_MOODS),
+        shopkeeper: moodFaces('marigold', ALL_MOODS),
+        crane: moodFaces('crane', ['happy', 'calm', 'sad', 'scared', 'sly']),
+        rook: moodFaces('rook', ['happy', 'calm', 'angry', 'surprised', 'sad', 'think', 'sly']),
     },
     cheer: {},
 
