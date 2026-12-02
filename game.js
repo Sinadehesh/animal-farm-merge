@@ -5589,8 +5589,10 @@ function jobsIn(...zones) {
 }
 
 // Every job of these lands, in order.
+// (Not a land's request for the next land's things: that waits on the next chapter's land, so
+// counting it here would hold this chapter open until the next one is over, and skip its scenes.)
 function jobsOf(...lands) {
-    return TASKS.filter(t => lands.includes(t.land)).map(t => t.id);
+    return TASKS.filter(t => lands.includes(t.land) && !t.share).map(t => t.id);
 }
 
 // --- THE STORY: THE LOST GOLDEN BELL ---
