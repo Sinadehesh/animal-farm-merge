@@ -1843,6 +1843,13 @@
         .board .order-who .face { width: 12cqw; height: 12cqw; border-width: 3px; }
         .board .order-who .want { width: 11cqw; height: 11cqw; border-color: #d9bb86; }
         .board .order-who .want .inline-item { height: 9cqw; line-height: 9cqw; }
+        /* A job that needs more than one thing: each thing, with its own count (a tick once you have it). */
+        .board .order-card.multi .order-who { gap: 0.8cqw; }
+        .board .order-card.multi .order-who .want { position: relative; width: 9.6cqw; height: 9.6cqw; }
+        .board .order-card.multi .order-who .want .inline-item { height: 7.6cqw; line-height: 7.6cqw; }
+        .need-count { position: absolute; right: -1.2cqw; bottom: -1.2cqw; min-width: 4.4cqw; padding: 0 0.7cqw; border-radius: 2.4cqw; background: #fff;
+            border: 0.4cqw solid #d9bb86; font-size: 2.3cqw; line-height: 3.4cqw; font-weight: 900; color: #6b4527; text-align: center; }
+        .want.met .need-count { background: #3cb94a; border-color: #2e8c3c; color: #fff; }
         .board .no-orders { padding: 0 3%; }
         /* A working producer wears a ⚡: tapping it costs energy. */
         .item.working::before {
@@ -2291,6 +2298,8 @@
             text-shadow: 0 0.5cqw 0 rgba(110, 20, 20, 0.6), 0 0 0.5cqw rgba(0, 0, 0, 0.25);
         }
         html.kit .dialog h2:empty { display: none; }
+        html.kit .dialog h2 { white-space: nowrap; max-width: 100%; } /* one line in its ribbon: fitTitle in game.js shrinks a long one */
+        .story-chapter { margin: 0 0 1.5cqw !important; font-size: 3.4cqw; font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; color: #a0522d; }
         html.kit .dialog-backdrop.sheet .dialog { padding-top: 7cqw; }
 
         /* Round map buttons in blue frames; the corner buttons as big glossy squares. */
@@ -2442,8 +2451,8 @@
         <div id="toasts" aria-live="polite"></div>
     </main>
 
-    <script src="assets.js?v=202612020918"></script>
-    <script src="monetize.js?v=202612020918"></script>
-    <script src="game.js?v=202612020918"></script>
+    <script src="assets.js?v=202612020949"></script>
+    <script src="monetize.js?v=202612020949"></script>
+    <script src="game.js?v=202612020949"></script>
 </body>
 </html>

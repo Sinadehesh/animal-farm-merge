@@ -313,6 +313,9 @@ whichever way she walks. Walking loops of her would let her be seen from the sid
 
 ### The cast in the plots' cartoon look (7 people)
 
+(December 2026: new, more distinctive sheets for everyone, with faces and poses, are in `CHARACTER_SHEETS.md`. The
+prompts below are the earlier ones.)
+
 Attach two pictures: a plot for the style (`assets/raw/plots/barnyard.webp`), and the person's current reference
 sheet so they stay recognisable. Paste the shared part, then the person's line. Save it as
 `assets/raw/people/<Name>_Character_Reference.png` (Clara_Everhart, Village_Mayor, Bram_Goodbarrel, Ellis_Spokewell,

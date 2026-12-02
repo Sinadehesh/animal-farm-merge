@@ -1788,7 +1788,7 @@ const TASKS = [
     { id: 'fert22', land: 'fert', zone: 'mushrooms', at: [50, 40], look: ['🌿', ''],
       name: 'Untangle the roots', who: 'hattie', xp: 12, needs: [{ item: 'garden', tier: 2, n: 2 }], line: 'Free!' },
     { id: 'fert23', land: 'fert', zone: 'mushrooms', at: [30, 15], look: ['🌑', '☀️'], after: ['fert22'],
-      name: 'Trim the branches to let light in', who: 'hattie', xp: 13, needs: [{ item: 'garden', tier: 4, n: 1 }], line: 'Sunshine!' },
+      name: 'Trim the branches', who: 'hattie', xp: 13, needs: [{ item: 'garden', tier: 4, n: 1 }], line: 'Sunshine!' },
     { id: 'fert24', land: 'fert', zone: 'mushrooms', at: [20, 58], look: ['', '🍄'], after: ['fert21'],
       name: 'Grow the first mushrooms', who: 'poppy', xp: 13, needs: [{ item: 'fert', tier: 5, n: 2 }], line: 'Spotty!' },
     { id: 'fert25', land: 'fert', zone: 'mushrooms', at: [62, 60], look: ['', '🪑'], after: ['fert23'],
@@ -1928,7 +1928,7 @@ const TASKS = [
     { id: 'barn14', land: 'barn', zone: 'barnyard', at: [42, 74], look: ['🔨', '✨'], after: ['barn12'],
       name: 'Knit a cover for the pump', who: 'mayor', xp: 2, needs: [{ item: 'tools', tier: 1, n: 1 }, { item: 'wool', tier: 0, n: 2 }], line: 'So cozy!' },
     { id: 'barn15', land: 'barn', zone: 'barnyard', at: [84, 64], look: ['🔨', '✨'], after: ['barn13'],
-      name: 'Hang a wool wreath on the barn', who: 'ruby', xp: 2, needs: [{ item: 'wool', tier: 1, n: 1 }, { item: 'barn', tier: 1, n: 1 }], line: 'Great work!' },
+      name: 'Hang a wool wreath', who: 'ruby', xp: 2, needs: [{ item: 'wool', tier: 1, n: 1 }, { item: 'barn', tier: 1, n: 1 }], line: 'Great work!' },
     { id: 'barn16', land: 'barn', zone: 'barnyard', at: [42, 39], look: ['🔨', '✨'], after: ['barn14'],
       name: 'Scrub the feed troughs', who: 'hattie', xp: 2, needs: [{ item: 'wool', tier: 2, n: 1 }], line: 'Just right!' },
     { id: 'barn17', land: 'barn', zone: 'barnyard', at: [56, 64], look: ['🔨', '✨'], after: ['barn15'],
@@ -2123,7 +2123,7 @@ const TASKS = [
     { id: 'farm72', land: 'farm', zone: 'orchard', at: [42, 74], look: ['🔨', '✨'], after: ['farm70'],
       name: 'Hang bird boxes', who: 'ruby', xp: 10, needs: [{ item: 'farm', tier: 5, n: 1 }], line: 'So cozy!' },
     { id: 'farm73', land: 'farm', zone: 'orchard', at: [70, 54], look: ['🔨', '✨'], after: ['farm71'], reward: { chest: 'brown' },
-      name: 'Sow wildflowers under the trees', who: 'poppy', xp: 10, needs: [{ item: 'garden', tier: 4, n: 1 }, { item: 'seeds', tier: 3, n: 2 }, { stat: 'sold', n: 7 }], line: 'Great work!' },
+      name: 'Sow wildflowers', who: 'poppy', xp: 10, needs: [{ item: 'garden', tier: 4, n: 1 }, { item: 'seeds', tier: 3, n: 2 }, { stat: 'sold', n: 7 }], line: 'Great work!' },
     { id: 'farm74', land: 'farm', zone: 'orchard', at: [28, 34], look: ['🔨', '✨'], after: ['farm72'],
       name: 'Fix the gate in the wall', who: 'hattie', xp: 10, needs: [{ item: 'seeds', tier: 5, n: 1 }, { item: 'farm', tier: 5, n: 1 }], line: 'Just right!' },
     { id: 'farm75', land: 'farm', zone: 'orchard', at: [28, 49], look: ['🔨', '✨'], after: ['farm73'],
@@ -2181,7 +2181,7 @@ const TASKS = [
       name: 'Hold a meadow picnic', who: 'mayor', xp: 8, needs: [{ item: 'bakery', tier: 2, n: 1 }, { item: 'wood', tier: 2, n: 1 }], line: 'Thank you!' },
     // stables
     { id: 'hay46', land: 'hay', zone: 'stables', at: [84, 39], look: ['🔨', '✨'], after: ['hay13'],
-      name: 'Bake carrot cakes for the horses', who: 'hattie', xp: 8, needs: [{ item: 'bakery', tier: 3, n: 1 }], line: 'Thank you!' },
+      name: 'Bake carrot cakes', who: 'hattie', xp: 8, needs: [{ item: 'bakery', tier: 3, n: 1 }], line: 'Thank you!' },
     { id: 'hay47', land: 'hay', zone: 'stables', at: [14, 89], look: ['🔨', '✨'], after: ['hay13'],
       name: 'Muck out the stalls', who: 'ruby', xp: 8, needs: [{ item: 'hay', tier: 3, n: 2 }], line: 'Lovely!' },
     { id: 'hay48', land: 'hay', zone: 'stables', at: [14, 49], look: ['🔨', '✨'], after: ['hay46'],
@@ -2252,7 +2252,7 @@ const TASKS = [
     { id: 'hay80', land: 'hay', zone: 'windmill', at: [28, 84], look: ['🔨', '✨'], after: ['hay78'],
       name: 'Open the mill bakery', who: 'ruby', xp: 14, needs: [{ item: 'bakery', tier: 6, n: 1 }], line: 'So cozy!' },
     { id: 'hay81', land: 'hay', zone: 'windmill', at: [42, 69], look: ['🔨', '✨'], after: ['hay79'], reward: { chest: 'blue' },
-      name: 'Bake a grand loaf for Sunnyvale', who: 'mayor', xp: 14, needs: [{ item: 'bakery', tier: 5, n: 1 }, { item: 'wood', tier: 5, n: 1 }], line: 'Great work!' },
+      name: 'Bake a grand loaf', who: 'mayor', xp: 14, needs: [{ item: 'bakery', tier: 5, n: 1 }, { item: 'wood', tier: 5, n: 1 }], line: 'Great work!' },
     // leafpiles
     { id: 'fert29', land: 'fert', zone: 'leafpiles', at: [84, 89], look: ['🔨', '✨'], after: ['fert2'],
       name: 'Start a worm bin', who: 'poppy', xp: 8, needs: [{ item: 'worms', tier: 1, n: 2 }], line: 'Great work!' },
@@ -2326,7 +2326,7 @@ const TASKS = [
     { id: 'fert63', land: 'fert', zone: 'compostbins', at: [14, 79], look: ['🔨', '✨'], after: ['fert61'],
       name: 'Brew compost tea', who: 'hattie', xp: 14, needs: [{ item: 'worms', tier: 5, n: 1 }], line: 'Looks great!' },
     { id: 'fert64', land: 'fert', zone: 'compostbins', at: [28, 54], look: ['🔨', '✨'], after: ['fert62'], reward: { chest: 'blue' },
-      name: 'Give compost to the neighbors', who: 'ruby', xp: 14, needs: [{ item: 'worms', tier: 4, n: 1 }, { item: 'clean', tier: 4, n: 1 }], line: 'Hooray!' },
+      name: 'Share the compost', who: 'ruby', xp: 14, needs: [{ item: 'worms', tier: 4, n: 1 }, { item: 'clean', tier: 4, n: 1 }], line: 'Hooray!' },
     // mushrooms
     { id: 'fert65', land: 'fert', zone: 'mushrooms', at: [84, 24], look: ['🔨', '✨'], after: ['fert21'],
       name: 'Spread worm castings', who: 'poppy', xp: 11, needs: [{ item: 'worms', tier: 4, n: 1 }], line: 'Hooray!' },
@@ -2351,7 +2351,7 @@ const TASKS = [
     { id: 'fert75', land: 'fert', zone: 'mushrooms', at: [28, 29], look: ['🔨', '✨'], after: ['fert73'],
       name: 'Lay mossy stepping stones', who: 'hattie', xp: 14, needs: [{ item: 'worms', tier: 6, n: 1 }], line: 'Hooray!' },
     { id: 'fert76', land: 'fert', zone: 'mushrooms', at: [28, 69], look: ['🔨', '✨'], after: ['fert74'],
-      name: 'Hang lanterns on the branches', who: 'ruby', xp: 15, needs: [{ item: 'worms', tier: 5, n: 1 }, { item: 'clean', tier: 5, n: 1 }], line: 'Beautiful!' },
+      name: 'Hang tree lanterns', who: 'ruby', xp: 15, needs: [{ item: 'worms', tier: 5, n: 1 }, { item: 'clean', tier: 5, n: 1 }], line: 'Beautiful!' },
     { id: 'fert77', land: 'fert', zone: 'mushrooms', at: [28, 84], look: ['🔨', '✨'], after: ['fert75'],
       name: 'Build a hedgehog house', who: 'poppy', xp: 15, needs: [{ item: 'worms', tier: 5, n: 1 }], line: 'Thank you!' },
     { id: 'fert78', land: 'fert', zone: 'mushrooms', at: [56, 79], look: ['🔨', '✨'], after: ['fert76'],
@@ -6322,7 +6322,8 @@ function noteArt(line) {
     return letters[said || (who === 'note' ? 'sealed' : 'iron')] || ASSETS.story.note;
 }
 
-function playScene(title, lines, extra = '', then = null) {
+// name: shown over the first card's words (a chapter's name, the ribbon holding just its number).
+function playScene(title, lines, extra = '', then = null, name = '') {
     if (typeof lines === 'function') lines = lines();
     const [who, text, answer, sign] = lines[0];
     if (who === 'narrator' && /\b(that night|midnight)\b/i.test(text)) setNight(true);
@@ -6360,7 +6361,7 @@ function playScene(title, lines, extra = '', then = null) {
         art,
         artRound: round,
         title,
-        body: `${words}${last ? extra : ''}`,
+        body: `${name ? `<p class="story-chapter">${name}</p>` : ''}${words}${last ? extra : ''}`,
         actions,
         face: ((ASSETS.hero || {}).moods || {})[claraMood(lines[0])],
     });
@@ -6527,7 +6528,7 @@ function stopRain() {
 function playChapter(i) {
     const first = openTasks().find(t => CHAPTERS[i].jobs.includes(t.id));
     const extra = first ? `<div class="needs">${first.needs.map(n => needLabel(first, n)).join('')}</div>` : '';
-    playScene(`📖 Chapter ${i + 1}: ${CHAPTERS[i].title}`, CHAPTERS[i].scene, extra);
+    playScene(`📖 Chapter ${i + 1}`, CHAPTERS[i].scene, extra, null, CHAPTERS[i].title);
 }
 
 // Every second: the first daily gift after the tutorial, then (on the map, with
@@ -6556,7 +6557,7 @@ function syncStory() {
         story.seen.push(i);
         Track.event(`chapter_${i + 1}`);
         const end = i > 0 && CHAPTERS[i - 1].end; // the chapter before ends on its cliffhanger first
-        if (end) playScene(`📖 Chapter ${i}: ${CHAPTERS[i - 1].title}`, end, '', () => playChapter(i));
+        if (end) playScene(`📖 Chapter ${i}`, end, '', () => playChapter(i), CHAPTERS[i - 1].title);
         else playChapter(i);
     }
 }
@@ -6981,8 +6982,24 @@ function showDialog({ art, artRound = false, title, body, actions, sheet = false
         (scroller && k < actions.length - 1 ? scroller : dialogActions).appendChild(btn);
     });
     dialogEl.hidden = false;
+    fitTitle();
     dialogBody.scrollTop = 0; // a new popup starts at its top (once shown: a hidden one can't scroll)
     Sales.inDialog(sale);
+}
+
+// A popup's title stays on one line, inside its ribbon: a long one is drawn smaller, down to
+// TITLE_SMALLEST of its size (titles are kept short enough never to need less).
+const TITLE_SMALLEST = 0.66;
+
+function fitTitle() {
+    const h = dialogTitle;
+    h.style.fontSize = '';
+    if (!h.textContent.trim()) return;
+    const full = parseFloat(getComputedStyle(h).fontSize);
+    for (let k = 1; h.scrollWidth > h.clientWidth + 1 && k > TITLE_SMALLEST; ) {
+        k = Math.max(TITLE_SMALLEST, k - 0.04);
+        h.style.fontSize = full * k + 'px';
+    }
 }
 
 let dialogClosedAt = 0; // when the last popup closed
@@ -8218,12 +8235,26 @@ const GUIDES = [
     { id: 'manual', when: () => manualCost() && openTasks().some(t => t.needs.some(n => n.item && TOOLS[n.item] && n.tier > toolTier)),
       steps: [{ scene: 'market', who: 'ruby', lead: 'Jobs need bigger tools!', text: 'Jobs need bigger tools! Tap the Workshop Manual to merge them bigger.',
                 target: () => q('#scene-market #btn-manual'), done: () => marked('manual') }] },
+    // Two coins, gems, ⚡ or stars alike: merge them first, for more.
+    { id: 'merge-money', when: () => !marked('merged-money') && mergePair(c => isFree(c) && CURRENCY[c.type] && c.type !== 'season').length === 2,
+      steps: [{ scene: () => onBoard(), who: 'hattie', drag: true,
+                text: () => { const g = grids[onBoard()], [a] = mergePair(c => isFree(c) && CURRENCY[c.type] && c.type !== 'season'), c = a !== undefined && g[a];
+                    if (!c) return 'Merge two alike first. You get more!';
+                    const { emoji, values } = CURRENCY[c.type], l = levelOf(c);
+                    return `Merge first! Two ${emoji}${values[l - 1]} make ${emoji}${values[l]}. That's more than tapping both!`; },
+                target: () => mergePair(c => isFree(c) && CURRENCY[c.type] && c.type !== 'season').map(i => cellItem(onBoard(), i)),
+                done: () => marked('merged-money') }] },
+    // Two chests alike: a bigger chest has better prizes.
+    { id: 'merge-chest', when: () => !marked('merged-chest') && mergePair(c => isFree(c) && c.type === 'chest' && chestUnopened(c) && levelOf(c) < CHESTS[c.kind].levels.length).length === 2,
+      steps: [{ scene: () => onBoard(), who: 'finn', text: 'Two chests? Merge them! A bigger chest has better prizes.', drag: true,
+                target: () => mergePair(c => isFree(c) && c.type === 'chest' && chestUnopened(c) && levelOf(c) < CHESTS[c.kind].levels.length).map(i => cellItem(onBoard(), i)),
+                done: () => marked('merged-chest') }] },
     // Levelling up: XP stars on the board.
     { id: 'xp', when: () => boardCell(c => c.type === 'xp') >= 0,
-      steps: [{ scene: () => onBoard(), who: 'mayor', text: 'Tap the ⭐ to collect XP. Levels open new land!',
+      steps: [{ scene: () => onBoard(), who: 'mayor', text: 'Tap the ⭐ to collect XP. Levels open new land! Two stars merge into a bigger one.',
                 target: () => cellItem(onBoard(), boardCell(c => c.type === 'xp')), done: () => boardCell(c => c.type === 'xp') < 0 }] },
     { id: 'currency', when: () => boardCell(c => c.type === 'coin' || c.type === 'gem' || c.type === 'energy') >= 0,
-      steps: [{ scene: () => onBoard(), who: 'hattie', text: 'Coins, gems and ⚡ on the board: tap to collect them!',
+      steps: [{ scene: () => onBoard(), who: 'hattie', text: 'Coins, gems and ⚡: tap to collect. Merge two alike first for more!',
                 target: () => cellItem(onBoard(), boardCell(c => c.type === 'coin' || c.type === 'gem' || c.type === 'energy')),
                 done: () => boardCell(c => c.type === 'coin' || c.type === 'gem' || c.type === 'energy') < 0 || stats.collected > (guide?.start.collected ?? 0) }] },
     { id: 'parts', when: () => mergePair(c => isFree(c) && c.type === 'shop' && levelOf(c) < FIRST_WORKING_LEVEL).length === 2,
@@ -9049,7 +9080,7 @@ function explainCap(chain) {
     if (!dialogEl.hidden || (tool ? !manualCost() : maxTier >= NAMES.barn.length - 1)) return;
     showDialog({
         art: tool ? manualPicture() : ASSETS.props.upgrade,
-        title: 'As big as it grows, for now!',
+        title: 'Biggest for now!',
         body: `<p>${itemIcon(chain, tierCap(chain))} <b>${itemName(chain, tierCap(chain))}</b> can't get any bigger yet. The <b>${name}</b> lets it!</p>
                <p class="hint">1. Go to the Market.<br>2. Tap the ${name}.<br>3. Tap Buy.</p>`,
         actions: [{ label: 'Show me', primary: true, onClick: () => showMeShop(tool ? 'manual' : 'guide', name) }, { label: 'Later' }],
@@ -9077,8 +9108,8 @@ function offerManual() {
     const chapter = next - TOOL_TIER_START;
     showDialog({
         art: manualPicture(chapter),
-        title: `Workshop Manual · Chapter ${chapter}`,
-        body: `<p>Now tools stop at ${itemIcon('tools', next - 1)}. With this chapter, they merge one size bigger: ${itemIcon('tools', next)} <b>${itemName('tools', next)}</b>!</p>
+        title: 'Workshop Manual',
+        body: `<p class="story-chapter">Chapter ${chapter} of ${Object.keys(MANUAL_COSTS).length}</p><p>Now tools stop at ${itemIcon('tools', next - 1)}. With this chapter, they merge one size bigger: ${itemIcon('tools', next)} <b>${itemName('tools', next)}</b>!</p>
                <p class="hint">It works for wood, wool and all the other things jobs need too.</p>`,
         actions: [buyAction(manualCost(next), buyManual), { label: 'Not now' }],
     });
@@ -9307,11 +9338,16 @@ function renderOrders(mode, el) {
         const ready = taskReady(task);
         const need = task.needs.find(n => needBoard(n) === mode) || task.needs[0];
         const p = needProgress(task, need);
+        const want = n => (n.item ? itemIcon(n.item, n.tier) : n.stat ? statIcon(n.stat) : n.own ? `<img class="inline-item" src="${landPicture(n.own)}" alt="🏡">` : '🏡');
         const card = document.createElement('button');
-        card.className = 'order-card task-card' + (ready ? ' ready' : '');
+        card.className = 'order-card task-card' + (ready ? ' ready' : '') + (task.needs.length > 1 ? ' multi' : '');
+        // One thing: a hammer, the thing, and how many you have; more: each thing with its own count.
+        const who = task.needs.length > 1
+            ? task.needs.map(n => { const q = needProgress(task, n); return `<span class="want${q.have >= q.of ? ' met' : ''}">${want(n)}<b class="need-count">${q.have >= q.of ? '✓' : `${q.have}/${q.of}`}</b></span>`; }).join('')
+            : `<span class="hammer">${uiIcon('hammer', '🔨')}</span><span class="want">${want(need)}</span>`;
         card.innerHTML = iconize(`
-            <span class="order-who"><span class="hammer">${uiIcon('hammer', '🔨')}</span><span class="want">${need.item ? itemIcon(need.item, need.tier) : need.stat ? statIcon(need.stat) : '🏡'}</span></span>
-            <span class="order-pay">${p.have}/${p.of} · ⭐${task.xp}</span>
+            <span class="order-who">${who}</span>
+            <span class="order-pay">${task.needs.length > 1 ? '' : `${p.have}/${p.of} · `}⭐${task.xp}</span>
             ${ready ? '<span class="order-go">Do it</span>' : `<span class="order-need">${task.name}</span>`}`);
         card.addEventListener('click', () => (ready && hasSpot(task) ? goFix(task.land, task.id) : openTaskCard(task)));
         cards.push({ card, ready });
@@ -10274,6 +10310,8 @@ function handleDragEnd(e) {
                         : `Merged into a ${producerName(mode, level)}!`, 'good');
                 } else {
                     toast(`${itemLabel(mode, made)}!`, 'good');
+                    if (CURRENCY[made.type]) markGuide('merged-money'); // (the guides that teach these merges are done)
+                    if (made.type === 'chest') markGuide('merged-chest');
                 }
             } else if (sameKind && sourceItem.tier < tierCap(chain)) {
                 // Direct Merge 2 (a tool stays a tool of its chain)
@@ -10961,7 +10999,8 @@ function handleGeneratorClick(mode, index) {
     if (producer.drops <= 0) offerRefill(mode, index);
 }
 
-// A land's tool producer: TOOL_CHARGES taps for ⚡1 each, then it recharges.
+// A land's tool producer: TOOL_CHARGES taps for ⚡1 each (more with Super or Hyper, for bigger
+// things), then it recharges.
 function tickToolbox(box, now = Date.now()) {
     if (!box.readyAt || now < box.readyAt) return false;
     box.drops = TOOL_CHARGES;
@@ -10978,7 +11017,8 @@ function tapToolbox(mode, index) {
         refreshBoard(mode);
         return openRecharge(mode, index);
     }
-    if (boardFull(mode) || !payTapEnergy(1)) return;
+    const charge = chargeMode();
+    if (boardFull(mode) || !payTapEnergy(charge.cost)) return;
     box.drops--;
     if (box.drops <= 0) box.readyAt = Date.now() + toolRestMs(box.chain);
     lastSale = null;
@@ -10986,6 +11026,7 @@ function tapToolbox(mode, index) {
     let roll = Math.random();
     let tier = TOOL_DROP_ODDS.findIndex(p => (roll -= p) < 0);
     if (tier === -1) tier = 0;
+    tier = Math.min(tier + charge.boost, tierCap(box.chain)); // Super and Hyper: bigger, as on every producer
     const at = spawnNear(mode, index, { tier, chain: box.chain });
     stats.spawned[mode] = (stats.spawned[mode] || 0) + 1;
     sfx('tap');
