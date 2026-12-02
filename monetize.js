@@ -67,9 +67,10 @@ const MONETIZE = {
             offer: { free: 0.03, payer: 0.15, buy: true },   // the Energy Bundle or the Special Offer
         } },
         // A merge makes a bubble you pop by watching an ad, when a well-paying ad is ready.
-        adBubble: { minEcpm: 12, minutes: 2, cooldownSeconds: 120, perSession: 6, ignoredInARow: 3, arms: {
-            rare: { odds: 0.03, free: 0.35, payer: 0.20 },   // the rate is an arm too: fewer bubbles, popped more often?
-            often: { odds: 0.08, free: 0.25, payer: 0.12 },
+        // (More of them since December 2026, the owner's call: any ad that pays, every minute or so.)
+        adBubble: { minEcpm: 2, minutes: 2, cooldownSeconds: 60, perSession: 12, ignoredInARow: 3, arms: {
+            rare: { odds: 0.06, free: 0.35, payer: 0.20 },   // the rate is an arm too: fewer bubbles, popped more often?
+            often: { odds: 0.15, free: 0.25, payer: 0.12 },
         } },
         // A natural pause (a job done, a level up): one thing they'd likely want.
         nudge: { arms: {

@@ -241,7 +241,9 @@ and after *Ad privacy choices* in ⚙️ Settings.
 | `shop_open` | the Shop opened | `level` |
 | `gems_energy`, `_recharge`, `_tool_recharge`, `_tool`, `_coins`, `_pass`, `_flash_sale`, `_daily_deal`, `_bubble`, `_chest`, `_cobweb` | 💎 spent, by what on | `value` (the 💎), `level` |
 | `buy_<product id>` | Google approved a purchase | `value` (US$), `currency` |
-| `ad_watched_energy`, `_recharge`, `_gems`, `_gift`, `_bubble`, `_well`, `_chest` | an ad watched to the end, by where (`_chest`: 10 minutes off a chest's timer) | `level` |
+| `ad_watched_energy`, `_recharge`, `_gems`, `_gift`, `_bubble`, `_well`, `_chest`, `_level`, `_job` | an ad watched to the end, by where (`_chest`: 10 minutes off a chest's timer; `_level`: a level's rewards doubled; `_job`: a job's ⭐ and reward doubled) | `level` |
+| `well_money`, `well_gems`, `well_energy` | the wishing well's prize, by what was picked | `level`, `prize` (0 smallest to 3 the jackpot) |
+| `well_jackpot` | the wishing well's biggest prize | `kind`, `level` |
 | `sale_show`, `sale_tap`, `sale_yes`, `sale_no` | the sales director showed ways to pay, and the answer | `place`, `featured`, `ways`, `arm`, `took` |
 | `ad_bubble_show` | an Ad Bubble floated up | `arm`, `ecpm` |
 | `ad_not_ready` | an ad was asked for (the Well, an Ad Bubble, a chest) while none was loaded; the player is told to try again | `place`, `level` |

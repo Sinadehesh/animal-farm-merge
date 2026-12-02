@@ -548,6 +548,7 @@ const shop = {
     flash: null, dealsDay: null, dealsTaken: [],
     jar: 0, offers: {},
     granted: [], // Google Play purchases already paid out (their transaction ids)
+    wellWishes: 0, // wishes made at the wishing well (the first wins a big prize)
 };
 // Today's daily goals and the counters they count from.
 const dailyGoals = { day: null, ids: [], base: {}, claimed: 0 };
@@ -1542,7 +1543,11 @@ function showLevelUp(level, reward) {
         body: `<p class="big-count">⭐ ${level}</p>
                <p><b>Rewards:</b> ${rewardText(reward)}</p>
                ${land ? `<p>The <b>${AREAS[land].name}</b> is now for sale at the Market!</p>` : ''}`,
-        actions: [{ label: 'Hooray!', primary: true }],
+        actions: [adsLeft() > 0 ? { label: `${uiIcon('ad', '📺')} Double it!`, primary: true, onClick: () => showRewardedAd(() => {
+                shop.adsWatched++;
+                grantReward(reward, '📺 Doubled:');
+            }, 'level') } : null,
+            { label: 'Hooray!', primary: !(adsLeft() > 0) }].filter(Boolean),
     });
 }
 
@@ -2605,6 +2610,18 @@ const TASKS = [
     // The finale: after the Town Hall and the festival garden.
     { id: 'town7', land: 'town', at: [50, 66], look: ['🪧', '🎉'], after: ['town6', 'flower5'], name: 'Throw the Sunnyvale festival', who: 'hattie', xp: 100, reward: { gems: 50 },
       needs: [{ item: 'decor', tier: 6, n: 1 }, { item: 'farm', tier: 6, n: 1 }], line: 'Thank you!' },
+    // Next land, please: a quarter of the way through a land (share), someone there asks for a thing
+    // that only grows on the next land, so you go and buy it (ASK_SCENES has what they say).
+    { id: 'ask_farm', land: 'barn', share: 0.25, name: 'Sprouts for the chicks', who: 'hattie', xp: 8, reward: { chest: 'brown' },
+      needs: [{ item: 'farm', tier: 2, n: 1 }], line: 'Yum, yum!' },
+    { id: 'ask_hay', land: 'farm', share: 0.25, name: 'A sheaf for the scarecrow', who: 'ruby', xp: 10, reward: { chest: 'brown' },
+      needs: [{ item: 'hay', tier: 2, n: 1 }], line: 'He stands tall!' },
+    { id: 'ask_fert', land: 'hay', share: 0.25, name: 'A bed for the hedgehog', who: 'poppy', xp: 12, reward: { chest: 'blue' },
+      needs: [{ item: 'fert', tier: 1, n: 1 }], line: 'So cozy!' },
+    { id: 'ask_aqua', land: 'fert', share: 0.25, name: 'Snails for the ducks', who: 'finn', xp: 14, reward: { chest: 'blue' },
+      needs: [{ item: 'aqua', tier: 1, n: 1 }], line: 'Quack quack!' },
+    { id: 'ask_flower', land: 'aqua', share: 0.25, name: 'Buds for the festival', who: 'mayor', xp: 16, reward: { chest: 'blue' },
+      needs: [{ item: 'flower', tier: 2, n: 1 }], line: 'Splendid!' },
 ];
 
 // --- PLACES AND AREAS ---
@@ -3048,8 +3065,9 @@ function pointAtJob(task) {
 // from, or the Market for a land still to buy.
 function goWork(task) {
     const itemNeed = task.needs.find(n => n.item && needProgress(task, n).have < n.n);
-    if (task.needs[0].own) goTo('market');
-    else if (itemNeed) goTo(unlocks[needBoard(itemNeed)] ? needBoard(itemNeed) : 'market');
+    if (task.needs[0].own) showMeLand(task.needs[0].own);
+    else if (itemNeed && !unlocks[needBoard(itemNeed)] && AREAS[needBoard(itemNeed)]) showMeLand(needBoard(itemNeed));
+    else if (itemNeed) goTo(needBoard(itemNeed));
     else goTo(unlocks[task.land] ? task.land : task.land === 'town' ? 'town' : 'map');
 }
 
@@ -4610,7 +4628,16 @@ const PLACE_SPOTS = {
 const PERSON_HEIGHT = 92; // how tall someone in one picture stands, in world units (as tall as the farmer)
 const PERSON_SCALE = { hattie: 1.06, finn: 0.98, poppy: 0.8, shopkeeper: 0.94 }; // taller or shorter than that
 const PERSON_STAND = 84; // how tall someone with poses stands, in world units (as tall as the farmer)
-const WELL_GIFTS = [{ money: 150 }, { energy: 15 }, { gems: 3 }];
+// The wishing well's prizes: you pick coins, gems or ⚡, watch a video, and the amount is a
+// surprise, the bigger the rarer ([amount, chance in 100]). Coins grow with your level. Your
+// very first wish wins a big one.
+const WELL_PRIZES = {
+    money: { icon: () => uiIcon('coin', '💵'), name: 'Coins', amounts: [[100, 50], [250, 30], [600, 15], [2000, 5]] },
+    gems: { icon: () => uiIcon('gem', '💎'), name: 'Gems', amounts: [[2, 55], [4, 28], [8, 13], [25, 4]] },
+    energy: { icon: () => uiIcon('energy', '⚡'), name: 'Energy', amounts: [[10, 50], [20, 30], [40, 15], [100, 5]] },
+};
+const WELL_WORDS = ['Nice!', 'Great!', 'Lucky you!', 'JACKPOT!'];
+const WELL_FIRST = 2; // the first wish: the third prize
 const placeSaid = {}; // which places have said hello this visit
 
 // What each banner shows and does: its icon, name and what it does (null: not shown).
@@ -4631,20 +4658,69 @@ function placeBanner(id) {
         case 'deals': return { icon: uiIcon('sale', '🏷️'), name: 'Daily Deals', what: 'New bargains every day', go: openDailyDeals, hot: dealsWaiting() };
         // (Shown whenever ads may play here, also while the next one loads: a tap then says so.)
         case 'well': return SalesAds.allowed() && { icon: uiIcon('ad', '📺'), name: 'Wishing Well',
-            what: adsLeftToday() <= 0 ? 'Resting until tomorrow' : ads ? 'Watch a short ad: win a prize!' : 'A prize is on its way…', go: wishingWell, hot: adsLeft() > 0 };
+            what: adsLeftToday() <= 0 ? 'Resting until tomorrow' : 'Watch a video, win a surprise prize!', go: openWell, hot: adsLeft() > 0 };
         case 'missions': return { icon: uiIcon('jobs', '📋'), name: 'Missions', what: 'Daily tasks, and a chest when they\'re done', go: openDailyGoals, hot: dailyClaimable() > 0 };
         case 'show': return ads && { icon: uiIcon('ad', '📺'), name: 'Showtime!', what: adsLeft() > 0 ? `Watch a show for ⚡${AD_ENERGY}` : 'Next show tomorrow', go: () => { if (adsLeft() > 0) { watchAdForEnergy(); refreshPlaces(); } else toast('Next show tomorrow!'); }, hot: adsLeft() > 0 };
     }
     return null;
 }
 
-function wishingWell() {
+// The wishing well, one tap away (the map's left side, every board, the Market):
+// what you'd like, then a short video, then the surprise.
+function openWell() {
+    markGuide('well');
     if (adsLeftToday() <= 0) return toast('The well is resting. Come back tomorrow!');
-    showRewardedAd(() => {
-        shop.adsWatched++;
-        grantReward(WELL_GIFTS[Math.floor(Math.random() * WELL_GIFTS.length)], '🪙 The wishing well:');
-        refreshPlaces();
-    }, 'well');
+    const first = !shop.wellWishes;
+    const pick = kind => ({ label: `${WELL_PRIZES[kind].icon()} ${WELL_PRIZES[kind].name}`, primary: kind === 'gems', half: true,
+        onClick: () => (SalesAds.ready() ? showRewardedAd(() => wellPrize(kind), 'well') : toast('📺 A video is on its way. Try again in a moment!')) });
+    showDialog({
+        art: ASSETS.ui.ad || null,
+        title: 'Wishing Well',
+        body: `<p>Watch a short video, then win a <b>surprise prize</b>!</p>
+               <p>What would you like?</p>
+               <p class="hint">${first ? '✨ Your first wish wins a big one!' : 'How much? It\'s a surprise! Big prizes are rare.'}</p>`,
+        actions: [pick('money'), pick('gems'), pick('energy'), { label: 'Later' }],
+    });
+}
+
+// What the video won: a surprise amount of what you picked, shown big.
+function wellPrize(kind) {
+    shop.adsWatched++;
+    const table = WELL_PRIZES[kind].amounts, first = !shop.wellWishes;
+    shop.wellWishes = (shop.wellWishes || 0) + 1;
+    let roll = Math.random() * 100, i = first ? WELL_FIRST : table.findIndex(([, chance]) => (roll -= chance) < 0);
+    if (i < 0) i = 0;
+    let amount = table[i][0];
+    if (kind === 'money') amount = Math.round((amount * 1.25 ** (quests.level - 1)) / 10) * 10; // coins grow with your level
+    grantReward({ [kind]: amount }, '🪙 The wishing well:');
+    Track.event(`well_${kind}`, { level: quests.level, prize: i });
+    if (i === table.length - 1) { Track.event('well_jackpot', { kind, level: quests.level }); confetti(80); }
+    sfx('coin');
+    refreshPlaces();
+    syncShortcuts();
+    showDialog({
+        art: ASSETS.ui.ad || null,
+        title: WELL_WORDS[i],
+        body: `<p class="big-count">${WELL_PRIZES[kind].icon()} ${shortNumber(amount)}</p>
+               <p>${first ? 'Your first wish! ' : ''}The well gave you <b>${shortNumber(amount)} ${WELL_PRIZES[kind].name.toLowerCase()}</b>.</p>
+               <p class="hint">Make another wish any time: the well is always here.</p>`,
+        actions: [SalesAds.ready() && adsLeftToday() > 0 ? { label: `${uiIcon('ad', '📺')} Wish again`, primary: true, onClick: openWell } : null,
+            { label: 'Yay!', primary: !SalesAds.ready() }].filter(Boolean),
+    });
+}
+
+// The Market and the wishing well, one tap away: big buttons on the map's left side, and two
+// round ones at the left of every board's strip of jobs. The well shows while ads may play, and
+// glows when a video is ready.
+// The Market's button: Marigold, who keeps it, in her round frame.
+function marketIcon() {
+    const face = (ASSETS.portraits || {}).shopkeeper;
+    return face ? `<img class="market-face" src="${face}" alt="🏪">` : '🏪';
+}
+
+function syncShortcuts() {
+    const hot = SalesAds.ready() && adsLeftToday() > 0;
+    document.querySelectorAll('#scene-map #btn-well, .board-dock .well-btn').forEach(el => el.classList.toggle('hot', hot));
 }
 
 // A person standing on a place's picture, at their feet's spot (% of it), in
@@ -5193,7 +5269,7 @@ function openItemSource(task, need) {
             art: land ? landPicture(land) : null,
             title: land ? `Buy the ${AREAS[land].name}` : TASK_STATS[need.stat].label,
             body: `<p>${land ? `Buy the ${AREAS[land].name} in the Market${quests.level < AREAS[land].level ? ` (from level ${AREAS[land].level})` : ''}.` : how[need.stat]}</p>`,
-            actions: [land ? { label: 'Go to the Market', primary: true, wide: true, onClick: () => goTo('market') }
+            actions: [land ? { label: 'Go to the Market', primary: true, wide: true, onClick: () => showMeLand(land) }
                 : { label: `Go to the ${AREAS[deliveryBoard()].name} board`, primary: true, wide: true, onClick: () => goTo(deliveryBoard()) }, back],
         });
         return;
@@ -5215,7 +5291,8 @@ function openItemSource(task, need) {
                ${need.tier ? `<div class="src-path">${path}</div>` : ''}
                <p class="hint">${tool ? 'Brown and Blue chests sometimes drop these too.' : 'Orders and chests sometimes give them too.'}${owned ? '' : ` You'll get this board with the ${AREAS[board].name} land (level ${AREAS[board].level}).`}</p>`,
         actions: [locked ? { label: `${tool ? 'Workshop Manual' : 'Growth Guide'} · Market`, primary: true, wide: true, onClick: () => goTo('market') }
-            : owned ? { label: `Go to the ${AREAS[board].name} board`, primary: true, wide: true, onClick: () => goTo(board) } : null, back].filter(Boolean),
+            : owned ? { label: `Go to the ${AREAS[board].name} board`, primary: true, wide: true, onClick: () => goTo(board) }
+            : { label: `Buy the ${AREAS[board].name} · Market`, primary: true, wide: true, onClick: () => showMeLand(board) }, back].filter(Boolean),
     });
     if (locked) dialogBody.insertAdjacentHTML('beforeend', iconize(`<p class="hint"><b>Tier ${need.tier} needs the ${tool ? 'Workshop Manual' : 'Growth Guide'}</b> from the Market first: merges stop at tier ${tierCap(chain)} for now.</p>`));
 }
@@ -6249,7 +6326,7 @@ function gossipHtml() {
 const storyQueue = [];
 
 // Which scenes have played. Saved.
-const story = { intro: false, seen: [], ended: false, hints: [], guess: null, guessPaid: false }; // hints: Marigold's words already said; guess: who you think the Friend is
+const story = { intro: false, seen: [], ended: false, hints: [], guess: null, guessPaid: false, asked: [] }; // hints: Marigold's words already said; guess: who you think the Friend is
 // The shopkeeper's name.
 const KEEPER_NAME = 'Marigold';
 // A new game's first daily gift waits until the tutorial is over.
@@ -6566,6 +6643,12 @@ function landTasks(land) {
     return TASKS.filter(t => t.land === land);
 }
 
+// How much of a land's jobs are done (0 to 1), its next-land request aside.
+function landShare(land) {
+    const jobs = landTasks(land).filter(t => !t.share);
+    return jobs.length ? jobs.filter(taskDone).length / jobs.length : 1;
+}
+
 function taskDone(task) {
     return restoration.done.includes(task.id);
 }
@@ -6577,6 +6660,7 @@ function taskDone(task) {
 function taskOpen(task) {
     if (taskDone(task)) return false;
     if (task.after && !task.after.every(id => restoration.done.includes(id))) return false;
+    if (task.share && landShare(task.land) < task.share) return false;
     if (task.needs[0].own) return quests.level >= AREAS[task.land].level;
     if (task.zone) return zoneOpen(ZONE[task.zone]);
     return !AREAS[task.land] || unlocks[task.land];
@@ -6639,8 +6723,28 @@ const announcedTasks = new Set();
 
 // Called after anything that can move a job forward: starts the count for jobs
 // that just opened, and announces jobs that just became ready.
+// What someone says when they ask for a thing from the next land (its job just opened): from
+// the next land's board, to buy in the Market (or to grow there, if it's yours already).
+const ASK_SCENES = {
+    ask_farm: ['hattie', 'Partner! My chicks are hungry for fresh sprouts.', 'Sprouts grow on the Crop Field.'],
+    ask_hay: ['ruby', 'Boss, my scarecrow needs a wheat sheaf to stand tall.', 'Wheat grows on the Hay Field.'],
+    ask_fert: ['poppy', 'My hedgehog needs a soft leaf pile for a bed!', 'Leaves pile up at the Compost Yard.'],
+    ask_aqua: ['finn', 'Ahoy, friend! My ducks miss their pond snails.', 'Snails live at the Fish Pond.'],
+    ask_flower: ['mayor', 'The festival needs flowers! Splendid, splendid flowers!', 'Buds grow in the Flower Garden.'],
+};
+
+function askScene(task) {
+    const [who, ask, where] = ASK_SCENES[task.id], land = task.needs[0].item;
+    return [[who, ask, null, null, 'calm'],
+        [who, `${where} ${unlocks[land] ? 'Can you grow one for me?' : 'Can you buy it in the Market?'}`, unlocks[land] ? 'I will!' : 'Let\'s go!', null, 'happy']];
+}
+
 function checkTasks() {
     openTasks().forEach(task => {
+        if (ASK_SCENES[task.id] && !story.asked.includes(task.id)) { // someone asks for the next land's things
+            story.asked.push(task.id);
+            storyQueue.push(askScene(task));
+        }
         if (!restoration.baselines[task.id]) {
             restoration.baselines[task.id] = {};
             task.needs.forEach(need => { if (need.stat) restoration.baselines[task.id][need.stat] = stats[need.stat]; });
@@ -6717,7 +6821,14 @@ function completeTask(id, quiet = false) {
                ${restored ? `<p class="restored-note">✨ ${landName(task.land)} restored! ${rewardText(LAND_REWARD)}</p>` : ''}
                ${zoneFinished ? `<p class="restored-note">✨ ${zone.name} restored! ${rewardText(ZONE_REWARD)}</p>
                    ${nextZone ? `<p class="hint">Next: ${nextZone.name}${quests.level < nextZone.level ? ` (level ${nextZone.level})` : ''}</p>` : ''}` : ''}`,
-        actions: [{ label: 'Yay!', primary: true }],
+        // A video doubles what the job paid (its ⭐ and its reward).
+        actions: [adsLeft() > 0 && tutorial.done ? { label: `${uiIcon('ad', '📺')} Double it!`, onClick: () => showRewardedAd(() => {
+                shop.adsWatched++;
+                if (task.reward) grantReward(task.reward, '📺 Doubled:');
+                else toast(`📺 Doubled: +⭐${task.xp}`, 'good');
+                addXp(task.xp);
+            }, 'job') } : null,
+            { label: 'Yay!', primary: true }].filter(Boolean),
     });
     // What it paid flies from the job (or the middle of the screen) to the counters.
     const spot = fxAt(document.querySelector(`.scene:not([hidden]) [data-job="${task.id}"]`)), st = stageEl.getBoundingClientRect();
@@ -7238,6 +7349,7 @@ function goTo(scene) {
     document.querySelectorAll('.scene').forEach(el => { el.hidden = el.id !== `scene-${scene}`; });
     backBtn.hidden = scene === 'map';
     chargeBtn.hidden = !isBoard(scene);
+    syncShortcuts();
 
     if (scene === 'map') { titleEl.textContent = 'Farm'; renderMap(); }
     else if (scene === 'town') { titleEl.textContent = TOWN_NAME; renderTown(); }
@@ -7413,7 +7525,16 @@ function renderMap() {
     side.querySelector('#btn-settings').addEventListener('click', openSettings);
     const offerBtn = side.querySelector('#btn-offer');
     if (offerBtn) offerBtn.addEventListener('click', openOffers);
-    scene.append(side, boardFab(worldLand), tasksFab('btn-quests'));
+    // The Market and the wishing well, on the left.
+    const left = document.createElement('div');
+    left.className = 'side-buttons side-left';
+    const sale = firstLandForSale(), canBuy = sale && res.money >= AREAS[sale].cost;
+    left.innerHTML = iconize(`
+        <button class="side-btn shortcut" id="btn-market">${marketIcon()}<small>Market</small>${canBuy || dealsWaiting() ? '<span class="badge">!</span>' : ''}</button>
+        ${SalesAds.allowed() ? `<button class="side-btn shortcut well-btn" id="btn-well">${uiIcon('ad', '📺')}<small>Free prize</small></button>` : ''}`);
+    left.querySelector('#btn-market').addEventListener('click', () => goTo('market'));
+    left.querySelector('#btn-well')?.addEventListener('click', openWell);
+    scene.append(side, left, boardFab(worldLand), tasksFab('btn-quests'));
 }
 
 // ⚙️ Sound and vibration, on or off (saved); in the app, reminders too.
@@ -8033,7 +8154,7 @@ function showPointer(target, who, text, closeLabel, opts = {}) {
     const drag = opts.drag ?? targets.length > 1; // guides: a pair means drag one onto the other
     tutorialEl.hidden = !dialogEl.hidden || !targets.length || openingOn;
     if (tutorialEl.hidden) { pointerAllows = null; return; }
-    const npc = npcs.find(n => n.id === (who || 'mayor'));
+    const npc = npcs.find(n => n.id === (who || 'mayor')) || (who === 'shopkeeper' ? { id: 'shopkeeper', name: KEEPER_NAME } : npcs[0]); // (Marigold keeps the Market)
     tutorialEl.querySelector('.face').src = npcPicture(npc);
     tutorialEl.querySelector('.tut-who').textContent = npc.name;
     tutorialEl.querySelector('.tut-skip').textContent = closeLabel;
@@ -8222,6 +8343,13 @@ function wayTo(where) {
 }
 
 const GUIDES = [
+    // Someone asked for a thing from a land you don't have: its tile in the Market.
+    ...['farm', 'hay', 'fert', 'aqua', 'flower'].map(land => {
+        const ask = () => TASKS.find(t => t.share && t.needs[0].item === land);
+        return { id: `land-${land}`, when: () => !unlocks[land] && taskOpen(ask()) && story.asked.includes(ask().id) && quests.level >= AREAS[land].level,
+            steps: [{ scene: 'market', who: () => ask().who, lead: () => `${AREAS[land].name}: for sale!`, text: () => `Here it is! Tap the ${AREAS[land].name} to buy it.`,
+                      target: () => q(`#scene-market .order-tile.deed[data-id="${land}"]`), done: () => unlocks[land] || (!dialogEl.hidden && currentScene === 'market') }] };
+    }),
     // Shopping: the first land to buy, all the way to its deed.
     { id: 'deed', when: () => firstLandForSale() && Object.values(unlocks).filter(Boolean).length === 1,
       steps: [{ scene: 'market', who: 'mayor', lead: () => `The ${AREAS[firstLandForSale() || 'farm'].name} is for sale!`, text: () => `New land! Buy the ${AREAS[firstLandForSale() || 'farm'].name} here.`,
@@ -8266,6 +8394,10 @@ const GUIDES = [
       steps: [{ scene: () => onBoard(), who: 'hattie', text: 'Merge two makers! The new one gives more taps and bigger things.', drag: true,
                 target: () => mergePair(c => isFree(c) && isWorkingProducer(c) && producerLevel(c) < PRODUCER_MAX_LEVEL).map(i => cellItem(onBoard(), i)),
                 done: () => stats.upgrades > (guide?.start.upgrades ?? 0) }] },
+    // The wishing well: there's always a prize, and you pick what kind.
+    { id: 'well', when: () => quests.level >= 2 && SalesAds.allowed() && !marked('well') && currentScene === 'map',
+      steps: [{ scene: 'map', who: 'shopkeeper', text: 'Free prize! Watch a short video, then pick coins, gems or ⚡. How much? A surprise!',
+                target: () => q('#scene-map #btn-well'), done: () => marked('well') }] },
     // Super and Hyper: once you know your way around a board.
     { id: 'charge', when: () => quests.level >= 3 && !marked('charge') && res.energy >= 20 && boardCell(isWorkingProducer) >= 0,
       steps: [{ scene: () => onBoard(), who: 'ruby', text: 'Tap ⚡ up here for Super: bigger things with every tap!',
@@ -8358,7 +8490,7 @@ function updateGuides() {
         tutorialEl.hidden = true;
         return;
     }
-    showPointer(target, step.who, text, '✕');
+    showPointer(target, val(step.who), text, '✕');
     // Time counts only while it's on screen (not behind a dialog).
     const now = Date.now();
     if (!tutorialEl.hidden && guide.seenAt) guide.shown += Math.min(now - guide.seenAt, 1500);
@@ -9083,16 +9215,21 @@ function explainCap(chain) {
         title: 'Biggest for now!',
         body: `<p>${itemIcon(chain, tierCap(chain))} <b>${itemName(chain, tierCap(chain))}</b> can't get any bigger yet. The <b>${name}</b> lets it!</p>
                <p class="hint">1. Go to the Market.<br>2. Tap the ${name}.<br>3. Tap Buy.</p>`,
-        actions: [{ label: 'Show me', primary: true, onClick: () => showMeShop(tool ? 'manual' : 'guide', name) }, { label: 'Later' }],
+        actions: [{ label: 'Show me', primary: true, onClick: () => showMeShop(`#btn-${tool ? 'manual' : 'guide'}`, `Tap the ${name}!`, tool ? 'ruby' : 'hattie') }, { label: 'Later' }],
     });
 }
 
-// Takes you to the Market, a hand on the thing to buy, until its card is open.
-function showMeShop(btn, name) {
+// Takes you to the Market, a hand on the thing to buy (a selector in it), until its card is open.
+function showMeShop(target, text, who = 'shopkeeper') {
     goTo('market');
-    guide = { def: { id: `show-${btn}`, when: () => true, steps: [{ scene: 'market', who: btn === 'manual' ? 'ruby' : 'hattie', text: `Tap the ${name}!`,
-        target: () => q(`#scene-market #btn-${btn}`), done: () => !dialogEl.hidden }] }, step: 0, shown: 0, start: {} };
+    guide = { def: { id: 'show-me', when: () => true, steps: [{ scene: 'market', who, text,
+        target: () => q(`#scene-market ${target}`), done: () => !dialogEl.hidden }] }, step: 0, shown: 0, start: {} };
     guides.done = guides.done.filter(id => id !== guide.def.id); // (it can show again another time)
+}
+
+// A land to buy, shown in the Market.
+function showMeLand(land) {
+    showMeShop(`.order-tile.deed[data-id="${land}"]`, `Tap the ${AREAS[land].name} to buy it!`);
 }
 
 // The Workshop Manual's next chapter: tools, wood, wool and all the tool
@@ -9288,7 +9425,15 @@ let lastSale = null;
 // Above each board: the orders it can fill, then the info bar.
 function renderBoardHeader(mode) {
     const header = document.querySelector(`#scene-${mode} .board-header`);
-    header.innerHTML = '<div class="orders"></div>';
+    header.innerHTML = '<div class="orders docked"></div>';
+    // The Market and the wishing well, one tap away: two round buttons at the strip's left.
+    const dock = document.createElement('div');
+    dock.className = 'board-dock';
+    dock.innerHTML = iconize(`<button class="dock-btn" id="dock-market-${mode}" title="Market">${marketIcon()}<small>Market</small></button>
+        ${SalesAds.allowed() ? `<button class="dock-btn well-btn${SalesAds.ready() && adsLeftToday() > 0 ? ' hot' : ''}" id="dock-well-${mode}" title="Wishing Well">${uiIcon('ad', '📺')}<small>Prize</small></button>` : ''}`);
+    dock.querySelector('.dock-btn').addEventListener('click', () => goTo('market'));
+    dock.querySelector('.well-btn')?.addEventListener('click', openWell);
+    header.prepend(dock);
     boardBackdrop(mode);
     // The hammer back to this land's place, Merge Mansion style, with its ready jobs.
     const footer = document.querySelector(`#scene-${mode} .board-footer`);
@@ -11611,6 +11756,7 @@ function applySave(save) {
     if (!Number.isFinite(shop.jar) || shop.jar < 0) shop.jar = 0;
     if (!Array.isArray(restoration.done)) restoration.done = [];
     if (!Array.isArray(story.seen)) story.seen = [];
+    if (!Array.isArray(story.asked)) story.asked = [];
     if (!Array.isArray(inventory.items)) inventory.items = [];
     Object.keys(grids).forEach(mode => { if (!Array.isArray(crates[mode])) crates[mode] = []; });
 }
@@ -11691,6 +11837,7 @@ setInterval(() => {
     updateTutorial();
     idleHint();
     heroIdle();
+    syncShortcuts();
     updateUI();
     updateCountdowns();
     saveGame();
