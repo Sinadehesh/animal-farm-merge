@@ -10,7 +10,8 @@ it for the game.
 | **Faces** (8 moods) | their round portrait in lists and orders, and their face matching what they say in the story |
 | **Poses** (8) | standing in town or the Market, and waving, talking, cheering, clapping, asking, thinking, pointing |
 
-The townsfolk get all three. Mr. Crane and Rook only appear in story scenes, so they only need their faces. Clara
+The townsfolk get all three. Mr. Crane and Rook only appear in story scenes, so they only need their faces. They look
+as nice as everyone else, like part of the town: nobody should guess from their faces who the baddies are. Clara
 has all she needs already (your sheets), and Reggie stays a voice with no face, on purpose, so neither is here.
 
 Each person has their own shape, colours and one thing only they carry, so you can tell them apart at a glance:
@@ -200,15 +201,15 @@ The person: Marigold, the market shopkeeper, a beautiful, warm, curvy woman in h
 Flat solid magenta background (#F509F1) everywhere, the same colour from edge to edge: no checkerboard, no pattern, no ground, no shadows under the feet, no text, no labels, no numbers. No magenta, hot pink or purple anywhere on the person.
 ```
 
-## Mr. Crane (the big boss, the real baddie)
+## Mr. Crane (a rich gentleman in town, secretly the boss behind Grimsby Land Co.)
 
 **Faces** · save as `Crane_Faces.jpg` · used for their round portrait (lists and orders) and their face as they talk in the story
 
 ```
-Emotion sheet: eight head-and-shoulders portraits of the same person, in two rows of four, all the same size, same angle and same framing, facing us, evenly spaced, none touching. Top row: 1 a smug, cold smile, 2 an evil laugh, 3 sulking, beaten, 4 furious, shouting. Bottom row: 5 shocked, mouth open, 6 scared, sweating, 7 scheming, eyes narrowed, 8 sneering, one eyebrow up. The face must clearly be the same person in all eight.
-Art style: a cozy painted cartoon look, like a modern mobile farm game. Smooth, soft painterly shading, thin warm dark-brown outlines, big expressive eyes, rosy cheeks, gentle stylized proportions (a big head and a short body), warm natural colours, soft light from the top left, seen from a little above. Everyone is attractive and stylish: good-looking faces, nice hair, flattering clothes, confident body language, in a tasteful, family-friendly way.
-The person: Mr. Crane, the rich boss behind Grimsby Land Co., the story's real baddie: tall, slim and handsome in a cold, sharp way, in his fifties. Silver-white hair swept back into a stiff, elegant crest, sharp cheekbones, a long straight nose, piercing grey eyes, a monocle, a thin smirk with one gold tooth. A black tailcoat, a white shirt with a stiff high collar, a black bow tie, white gloves, a black cane topped with a gold bird's head.
-Flat solid magenta background (#F509F1) everywhere, the same colour from edge to edge: no checkerboard, no pattern, no ground, no shadows under the feet, no text, no labels, no numbers. No magenta, hot pink or purple anywhere on the person.
+Emotion sheet: eight head-and-shoulders portraits of the same person, in two rows of four, all the same size, same angle and same framing, facing us, evenly spaced, none touching. Top row: 1 laughing with joy, 2 a calm, warm smile, 3 sad, close to tears, 4 angry, frowning hard. Bottom row: 5 surprised, mouth open, 6 scared and worried, 7 thinking, looking up, 8 a small, knowing smile, one eyebrow raised. The face must clearly be the same person in all eight.
+Art style: a cozy painted cartoon look, like a modern mobile farm game. Smooth, soft painterly shading, thin warm dark-brown outlines, big expressive eyes, rosy cheeks, gentle stylized proportions, warm natural colours, soft light from the top left, seen from a little above. Everyone is attractive and stylish: good-looking faces, nice hair, flattering clothes, in a tasteful, family-friendly way.
+The person: Mr. Crane, a rich, well-liked gentleman who is part of the town: very handsome and charming, in his fifties, friendly and easy to trust at first sight. Thick dark hair with silver at the temples, neatly swept back, clean-shaven, a strong jaw, warm grey eyes, a charming smile, a gold monocle on a thin gold chain. A black tailcoat with gold buttons, a crisp white shirt with a high collar, a gold silk cravat, a small gold bird pin on the lapel. He must not look like a villain: no scary or mean features, no dark shadows on the face.
+Flat solid magenta background (#F509F1) everywhere, the same colour from edge to edge: no checkerboard, no pattern, no shadows, no text, no labels, no numbers. No magenta, hot pink or purple anywhere on the person.
 ```
 
 ## Rook (Mr. Crane's driver, the lady in goggles)
@@ -216,8 +217,8 @@ Flat solid magenta background (#F509F1) everywhere, the same colour from edge to
 **Faces** · save as `Rook_Faces.jpg` · used for their round portrait (lists and orders) and their face as they talk in the story
 
 ```
-Emotion sheet: eight head-and-shoulders portraits of the same person, in two rows of four, all the same size, same angle and same framing, facing us, evenly spaced, none touching. Top row: 1 a smug, cold smile, 2 an evil laugh, 3 sulking, beaten, 4 furious, shouting. Bottom row: 5 shocked, mouth open, 6 scared, sweating, 7 scheming, eyes narrowed, 8 sneering, one eyebrow up. The face must clearly be the same person in all eight.
-Art style: a cozy painted cartoon look, like a modern mobile farm game. Smooth, soft painterly shading, thin warm dark-brown outlines, big expressive eyes, rosy cheeks, gentle stylized proportions (a big head and a short body), warm natural colours, soft light from the top left, seen from a little above. Everyone is attractive and stylish: good-looking faces, nice hair, flattering clothes, confident body language, in a tasteful, family-friendly way.
-The person: Rook, Mr. Crane's driver and spy, the lady in goggles: a striking, cool young woman, short and tough, pale skin, dark lipstick, a sharp glossy black bob. A black leather aviator cap with big round brass driving goggles pushed up on it, a fitted black leather jacket with silver zips, a long dark-red scarf, black leather driving gloves.
-Flat solid magenta background (#F509F1) everywhere, the same colour from edge to edge: no checkerboard, no pattern, no ground, no shadows under the feet, no text, no labels, no numbers. No magenta, hot pink or purple anywhere on the person.
+Emotion sheet: eight head-and-shoulders portraits of the same person, in two rows of four, all the same size, same angle and same framing, facing us, evenly spaced, none touching. Top row: 1 laughing with joy, 2 a calm, warm smile, 3 sad, close to tears, 4 angry, frowning hard. Bottom row: 5 surprised, mouth open, 6 scared and worried, 7 thinking, looking up, 8 a small, knowing smile, one eyebrow raised. The face must clearly be the same person in all eight.
+Art style: a cozy painted cartoon look, like a modern mobile farm game. Smooth, soft painterly shading, thin warm dark-brown outlines, big expressive eyes, rosy cheeks, gentle stylized proportions, warm natural colours, soft light from the top left, seen from a little above. Everyone is attractive and stylish: good-looking faces, nice hair, flattering clothes, in a tasteful, family-friendly way.
+The person: Rook, Mr. Crane's driver, a beautiful, friendly young woman in her twenties who is part of the town: a bright, confident smile, warm brown eyes, light freckles, a sharp, glossy black bob. A black leather aviator cap with big round brass driving goggles pushed up on it, a fitted black leather jacket with silver zips, a long dark-red scarf. She must not look like a villain: no scary or mean features, no dark shadows on the face.
+Flat solid magenta background (#F509F1) everywhere, the same colour from edge to edge: no checkerboard, no pattern, no shadows, no text, no labels, no numbers. No magenta, hot pink or purple anywhere on the person.
 ```
