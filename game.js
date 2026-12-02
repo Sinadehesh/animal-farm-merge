@@ -6459,6 +6459,7 @@ const OPENING_LINES = [
     { mood: 'storm', text: 'Then one night, a wild storm came.' },
     { mood: 'rain', text: 'Barns broke. Fields flooded. In the morning, the bell was gone!' },
     { mood: 'friends', text: 'The families left. Only a few good friends stayed... and waited for help.' },
+    { mood: 'arrive', text: 'Then one sunny morning, a new farmer came down the road: Clara!' },
 ];
 
 // How far into its drift each opening cloud starts (s), so they begin scattered
@@ -6472,6 +6473,8 @@ function playOpening() {
     hidePointer();
     const map = (ASSETS.stages || {}).map || [];
     const cloud = ASSETS.ui.cloud;
+    const pose = name => ((ASSETS.hero.poses || {})[name] || [])[0]; // Clara's pictures
+    const face = ((ASSETS.hero.moods || {}).happy);
     const el = document.createElement('div');
     el.id = 'opening';
     el.className = 'title';
@@ -6482,10 +6485,11 @@ function playOpening() {
         <div class="op-clouds">${[0, 1, 2, 3, 4, 5].map(i => `<img src="${cloud}" alt="" style="--i:${i};--d:${CLOUD_PHASES[i]}s">`).join('')}</div>
         <div class="op-rain"></div>
         <div class="op-flash"></div>
-        <div class="op-title"><h1>Merge<br><span>Keeper</span></h1><p>Tap to start</p></div>
+        <div class="op-title"><h1>Merge<br><span>Keeper</span></h1><p>Tap to start</p>${pose('wave') ? `<img class="op-hero" src="${pose('wave')}" alt="">` : ''}</div>
         <p class="op-caption"></p>
         <div class="op-friends">${['shopkeeper', 'hattie', 'ruby', 'mayor', 'finn', 'poppy'].map((id, i) =>
             `<img src="${ASSETS.characters[id] || (ASSETS.bust || {})[id]}" alt="" style="--i:${i}">`).join('')}</div>
+        <div class="op-arrive"><img src="${ASSETS.hero.stand}" alt=""></div>
         <div class="op-card"></div>
         <div class="op-wall"><i></i><i></i></div>
         <button class="op-skip">Skip ▸</button>
@@ -6563,11 +6567,25 @@ function playOpening() {
         say(OPENING_LINES[3].text);
         await beat(4500);
         if (skipped) return;
+        // The rain stops, and Clara comes walking into town; there, she waves.
         stopRain();
+        el.className = 'arrive';
+        say(OPENING_LINES[4].text);
+        const walker = el.querySelector('.op-arrive img');
+        const waved = setTimeout(() => {
+            const wave = (ASSETS.hero.poses || {}).wave;
+            if (wave) { walker.src = wave[0]; walker.style.height = `${(100 * wave[1]) / (ASSETS.hero.tall || wave[1])}%`; } // drawn as tall as she stood
+            el.querySelector('.op-arrive').classList.add('here');
+            sfx('pop');
+        }, 2100);
+        await beat(4600);
+        clearTimeout(waved);
+        if (skipped) return;
         el.className = 'welcome';
         caption.classList.remove('show');
         const mayor = npcs.find(n => n.id === 'mayor');
         await ask(`<img class="op-who" src="${npcBust(mayor) || npcPicture(mayor)}" alt="">
+            ${face ? `<img class="op-clara" src="${face}" alt="">` : ''}
             <b class="op-name">${mayor.name}</b>
             <p>You came! You must be Clara, the new farmer. Welcome to ${TOWN_NAME}!</p>
             <p>Our Golden Bell is gone. The families say they will come home when it rings again.</p>
@@ -6580,7 +6598,7 @@ function playOpening() {
                 <p><b>Tap</b> a producer to make things.</p></div>
             <div class="op-how"><span>${pic(items[0], '🌿')}<i>+</i>${pic(items[0], '🌿')}<i>=</i>${pic(items[1], '🥚')}</span>
                 <p><b>Drag</b> two that match together. They <b>merge</b> into something new!</p></div>
-            <div class="op-how"><span>${pic(ASSETS.ui.hammer, '🔨')}</span>
+            <div class="op-how"><span>${pose('hammer') ? `<img class="op-pose" src="${pose('hammer')}" alt="🔨">` : pic(ASSETS.ui.hammer, '🔨')}</span>
                 <p>Use what you make to do <b>jobs</b> and fix the farm!</p></div>`, 'Let\'s go!');
         finish();
     })();
