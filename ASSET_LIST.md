@@ -9,7 +9,7 @@ It is kept up to date whenever the game gets a new slot.
 - Sizes: items, producers and special items 256×256 PNG with a transparent background; buildings, characters
   and props 512×512; backgrounds 1080×1920.
 
-**620 assets:** 620 done ✅, 0 placeholders 🟡, 0 missing ⬜.
+**617 assets:** 617 done ✅, 0 placeholders 🟡, 0 missing ⬜.
 
 ## 1. Backgrounds (3)
 
@@ -630,7 +630,6 @@ swaps to the next painting as its jobs get done. Raw sheets are kept in `assets/
 | | Page | Files | Note |
 |---|---|---|---|
 | ✅ | Farm map | `assets/stages/map/0-2.jpg` | swaps by thirds of all jobs |
-| ✅ | Town square | `assets/stages/town/0-2.jpg` | fog, rebuilding, restored |
 | ✅ | Barnyard | `assets/stages/barnyard/0-2.jpg` |  |
 | ✅ | Hen House | `assets/stages/henhouse/0-2.jpg` |  |
 | ✅ | Barn Storeroom | `assets/stages/bigbarn/0-2.jpg` | the barn's storeroom |

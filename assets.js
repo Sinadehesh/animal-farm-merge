@@ -67,7 +67,6 @@ const ASSETS = {
     stages: {
         map: [0, 1, 2].map(k => `assets/stages/map/${k}@2x.jpg`),
         market: ['assets/stages/market/storeroom@2x.jpg'], // one painting (the storeroom, restored): the shop doesn't change
-        town: [0, 1, 2].map(k => `assets/stages/town/${k}@2x.jpg`),
         barnyard: [0, 1, 2].map(k => `assets/stages/barnyard/${k}@2x.jpg`),
         henhouse: [0, 1, 2].map(k => `assets/stages/henhouse/${k}@2x.jpg`),
         fieldgate: [0, 1, 2].map(k => `assets/stages/fieldgate/${k}@2x.jpg`),

@@ -4859,7 +4859,7 @@ function fillPlace(id, twin) {
         twin.appendChild(el);
     });
     if (id === 'market') {
-        addPlacePerson(twin, id, spots.keeper, 'shopkeeper', 'Shopkeeper', () => placeSay(id, true));
+        addPlacePerson(twin, id, spots.keeper, 'shopkeeper', KEEPER_NAME, () => placeSay(id, true));
         return;
     }
     // Sunnyvale: how far its rebuilding has come, its jobs, and its people at their doors.
@@ -4871,7 +4871,11 @@ function fillPlace(id, twin) {
     bar.style.top = spots.progress[1] + '%';
     bar.innerHTML = iconize(`<b class="tp-name">${TOWN_NAME}</b><span class="tp-bar"><i style="width:${(done / jobs.length) * 100}%"></i>
         <em>${done === jobs.length ? '✨ All restored!' : `${uiIcon('hammer', '🔨')} ${done}/${jobs.length} restored`}</em></span>`);
-    bar.addEventListener('click', () => goTo('town'));
+    bar.addEventListener('click', () => {
+        const next = jobs.find(taskOpen);
+        if (next) tapFix(next);
+        else toast(done === jobs.length ? `✨ ${TOWN_NAME} is all fixed!` : `${uiIcon('lock', '🔒')} ${TOWN_NAME}'s jobs come later!`);
+    });
     twin.appendChild(bar);
     addJobChips(jobs, twin, task => spots.jobs[task.house || task.id] || [50, 50]);
     npcs.forEach(npc => {
@@ -4893,7 +4897,7 @@ function refreshPlaces() {
 function placeGreeting(id) {
     if (id === 'market') {
         const line = shopkeeperHint() || (dealsWaiting() ? 'Fresh Daily Deals on my cart today! Take a look.' : SHOPKEEPER_LINES[shopkeeperLine++ % SHOPKEEPER_LINES.length]);
-        return { id: 'shopkeeper', who: 'Shopkeeper', at: PLACE_SPOTS.market.keeper, line };
+        return { id: 'shopkeeper', who: KEEPER_NAME, at: PLACE_SPOTS.market.keeper, line };
     }
     const here = npc => PLACE_SPOTS.town.homes[npc.home];
     const ready = npcs.find(n => canFulfill(n) && here(n));
@@ -5236,7 +5240,7 @@ function openTaskCard(task) {
         return tile(`${icon}<small>${n.own ? AREAS[n.own].name : `${p.have}/${p.of}`}</small><i class="tile-info" data-need="${i}">i</i>`, p.have >= p.of);
     }).join('');
     const pays = tile(`${uiIcon('star', '⭐')}<small>×${task.xp}</small>`) + (task.reward ? tile(`<small>${rewardText(task.reward)}</small>`) : '');
-    const here = task.land === 'town' ? currentScene === 'town'
+    const here = task.land === 'town' ? currentScene === (townOnMap() ? 'map' : 'town')
         : (currentScene === 'map' && task.zone && inWorld(ZONE[task.zone])) || (currentScene === 'fix' && fixLand === task.land);
     showDialog({
         sheet: true,
@@ -5367,7 +5371,7 @@ function callToFix(task) {
 function fixJob(id) {
     const task = TASKS.find(t => t.id === id);
     if (!task || !taskReady(task) || fixing) return;
-    const scene = document.getElementById(task.land === 'town' ? 'scene-town' : currentScene === 'map' ? 'scene-map' : 'scene-fix');
+    const scene = document.getElementById(task.land === 'town' && !townOnMap() ? 'scene-town' : currentScene === 'map' ? 'scene-map' : 'scene-fix');
     const spot = scene.hidden ? null : scene.querySelector(`[data-job="${id}"]`);
     if (!spot) return completeTask(id);
     if (currentScene === 'map') heroToJob(task, () => heroPose('hammer', 1400), true);
@@ -5435,7 +5439,7 @@ function fixJob(id) {
         }
         const list = landTasks(task.land);
         const next = stageSprite(task.land, list.filter(taskDone).length + 1, list.length);
-        if (task.land === 'town') turnPage(scene.querySelector('.page-art'), townPicture(task.id));
+        if (task.land === 'town' && !townOnMap()) turnPage(scene.querySelector('.page-art'), townPicture(task.id));
         const place = scene.querySelector('.fix-place img');
         if (place && next && !place.src.endsWith(next)) {
             place.src = next;
@@ -7433,7 +7437,18 @@ function buyAction(cost, onBuy, label = `Buy for 💵 ${withCommas(cost)}`) {
 
 // --- NAVIGATION ---
 
+// Sunnyvale is drawn on the map (the town square plot), so its old page, with the old
+// painting and the old townsfolk in it, never opens: whatever leads there shows the
+// square on the map instead, and its jobs are fixed there.
+const townOnMap = () => !!(ASSETS.plots || {}).town;
+
+function showTownSquare() {
+    goTo('map');
+    document.querySelector('#scene-map .world-placeplot[data-place="town"]')?.scrollIntoView({ block: 'center', inline: 'center' });
+}
+
 function goTo(scene) {
+    if (scene === 'town' && townOnMap()) return showTownSquare();
     if (scene === 'map' && currentScene !== 'map') {
         Object.keys(placeShown).forEach(id => delete placeShown[id]); // back on the map: its people wave again
         mapSince = Date.now();
@@ -7772,9 +7787,11 @@ function npcBust(npc) {
 // The square's painting: in fog until it's cleared, rebuilding, then restored.
 // `extra`: a job counted as done (the one being fixed right now).
 function townPicture(extra) {
+    const pics = (ASSETS.stages || {}).town; // gone since the square is on the map
+    if (!pics) return null;
     const jobs = landTasks('town');
     const done = jobs.filter(t => taskDone(t) || t.id === extra).length;
-    return ASSETS.stages.town[done === jobs.length ? 2 : done > 0 ? 1 : 0];
+    return pics[done === jobs.length ? 2 : done > 0 ? 1 : 0];
 }
 
 // The painted square: the townsfolk live in the painting, and what each would
@@ -8530,9 +8547,12 @@ const GUIDES = [
                 },
                 done: () => inventory.items.length > 0 || !onBoard() || grids[onBoard()].includes(null) }] },
     // The town's orders.
-    { id: 'town', when: () => quests.level >= 2 && currentScene !== 'town',
-      steps: [{ scene: 'town', who: 'mayor', lead: 'Townsfolk need your help!', text: 'Townsfolk post orders here. Tap someone\'s card to see what they need!',
-                target: () => q('#scene-town .order-tile'), done: () => marked('npc') }] },
+    { id: 'town', when: () => quests.level >= 2 && (townOnMap() || currentScene !== 'town'),
+      steps: [townOnMap()
+          ? { scene: 'map', who: 'mayor', lead: 'Townsfolk need your help!', text: 'Townsfolk ask for things. Tap someone to see what they want!',
+              target: () => [...document.querySelectorAll('#scene-map .place-person[data-npc]')].find(el => el.querySelector('.task-pin')), done: () => marked('npc') }
+          : { scene: 'town', who: 'mayor', lead: 'Townsfolk need your help!', text: 'Townsfolk post orders here. Tap someone\'s card to see what they need!',
+              target: () => q('#scene-town .order-tile'), done: () => marked('npc') }] },
     // Areas inside a land.
     { id: 'tabs', when: () => currentScene === 'fix' && landZones(fixLand).filter(zoneOpen).length >= 2,
       steps: [{ scene: 'fix', who: 'ruby', text: 'Each land has areas. Tap a tab to jump between them.',
