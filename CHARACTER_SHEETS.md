@@ -24,7 +24,7 @@ Each person has their own shape, colours and one thing only they carry, so you c
 | Mira | sporty | sunny yellow and navy | the yellow rain hat and the green lantern |
 | Mae | the smallest | leaf green, butter yellow, coral | the cloud of curls with flowers, the coral glasses |
 | Marigold | curvy | copper red, forest green, cream | the tall copper bun and the ring of keys |
-| Mr. Crane | tall and slim | black, white and gold | the monocle and the bird-head cane |
+| Mr. Crane | tall and slim | navy, white and gold | the little gold bird pin on his jacket |
 | Rook | short and tough | black leather, dark red, brass | the driving goggles |
 
 ## Mayor Bramble (the mayor)
@@ -208,7 +208,7 @@ Flat solid magenta background (#F509F1) everywhere, the same colour from edge to
 ```
 Emotion sheet: eight head-and-shoulders portraits of the same person, in two rows of four, all the same size, same angle and same framing, facing us, evenly spaced, none touching. Top row: 1 laughing with joy, 2 a calm, warm smile, 3 sad, close to tears, 4 angry, frowning hard. Bottom row: 5 surprised, mouth open, 6 scared and worried, 7 thinking, looking up, 8 a small, knowing smile, one eyebrow raised. The face must clearly be the same person in all eight.
 Art style: a cozy painted cartoon look, like a modern mobile farm game. Smooth, soft painterly shading, thin warm dark-brown outlines, big expressive eyes, rosy cheeks, gentle stylized proportions, warm natural colours, soft light from the top left, seen from a little above. Everyone is attractive and stylish: good-looking faces, nice hair, flattering clothes, in a tasteful, family-friendly way.
-The person: Mr. Crane, a rich, well-liked gentleman who is part of the town: very handsome and charming, in his fifties, friendly and easy to trust at first sight. Thick dark hair with silver at the temples, neatly swept back, clean-shaven, a strong jaw, warm grey eyes, a charming smile, a gold monocle on a thin gold chain. A black tailcoat with gold buttons, a crisp white shirt with a high collar, a gold silk cravat, a small gold bird pin on the lapel. He must not look like a villain: no scary or mean features, no dark shadows on the face.
+The person: Mr. Crane, a well-liked man who is part of the town: tall, slim and very handsome, in his forties, friendly and easy to trust at first sight. Thick dark-brown hair, neatly styled, a little grey at the temples, clean-shaven, a strong jaw, warm grey eyes, a charming smile. A fitted navy jacket over a crisp white shirt with an open collar, a small gold bird pin on the jacket. Everyday clothes: no suit and tie, no tuxedo, no monocle, no glasses. He must not look like a villain: no scary or mean features, no dark shadows on the face.
 Flat solid magenta background (#F509F1) everywhere, the same colour from edge to edge: no checkerboard, no pattern, no shadows, no text, no labels, no numbers. No magenta, hot pink or purple anywhere on the person.
 ```
 
