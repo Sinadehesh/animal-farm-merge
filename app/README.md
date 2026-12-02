@@ -119,6 +119,15 @@ screen, never in the middle of play. Up to 1.0.17 any such error meant no ads at
 - Then AdMob → **Apps → View all apps → app-ads.txt → Check for updates**. Google takes up to a day to read a
   listing's new website, and reviews a newly linked app before ads run in full.
 
+**Every update is required (from 1.0.20):** as the game opens, and each time it comes back on screen, it asks
+Google Play whether a newer version is out (`AppUpdates` in `game.js`, with the `@capawesome/capacitor-app-update`
+add-on). If one is, Google's own update screen comes up: it downloads, installs and restarts the game. A player who
+backs out of it sees a card that only offers *Update*. Nothing to set in the Play Console: uploading a new version
+is enough. Only versions from 1.0.20 on do this; players on older versions update when Google Play does it for
+them. Google Play takes a little while (up to a day) after a release before it offers the update in the app. To see
+it work before a release, use internal app sharing (Play Console → **Testing → Internal app sharing**): install an
+older build from one link, then open a newer one's link once, and the older app then offers the update.
+
 **Done (as of 2026-10-20):** the developer account is paid ($25), the ID check is passed and the payments profile is
 set up. Don't ask for these again; start from step 1 below.
 
@@ -244,6 +253,8 @@ and after *Ad privacy choices* in ⚙️ Settings.
 | `ad_watched_energy`, `_recharge`, `_gems`, `_gift`, `_bubble`, `_well`, `_chest`, `_level`, `_job` | an ad watched to the end, by where (`_chest`: 10 minutes off a chest's timer; `_level`: a level's rewards doubled; `_job`: a job's ⭐ and reward doubled) | `level` |
 | `well_money`, `well_gems`, `well_energy` | the wishing well's prize, by what was picked | `level`, `prize` (0 smallest to 3 the jackpot) |
 | `well_jackpot` | the wishing well's biggest prize | `kind`, `level` |
+| `update_required` | Google Play has a newer version: the player is asked to update (every update is required) | `from`, `to` (versionCodes) |
+| `update_declined` | the player backed out of Google's update screen (the game then shows only an Update card) | `code` (1: cancelled, 2: failed, 4: not allowed) |
 | `sale_show`, `sale_tap`, `sale_yes`, `sale_no` | the sales director showed ways to pay, and the answer | `place`, `featured`, `ways`, `arm`, `took` |
 | `ad_bubble_show` | an Ad Bubble floated up | `arm`, `ecpm` |
 | `ad_not_ready` | an ad was asked for (the Well, an Ad Bubble, a chest) while none was loaded; the player is told to try again | `place`, `level` |

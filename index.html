@@ -1254,6 +1254,10 @@
             background: rgba(40, 25, 15, 0.45);
         }
         .dialog-backdrop[hidden] { display: none; }
+        /* A required update (AppUpdates in game.js): over everything, the opening and the tutorial too, as wide as the game. */
+        #update-wall { position: fixed; z-index: 3000; left: 50%; right: auto; width: var(--stage-w); translate: -50% 0; container-type: inline-size; background: rgba(40, 25, 15, 0.85); }
+        body:has(#update-wall) #tutorial { display: none; }
+        #update-wall .dialog-art { width: 26cqw; margin-top: -18cqw; }
         .dialog {
             width: 100%;
             /* On small phones a tall dialog keeps its title and buttons and
@@ -2485,8 +2489,8 @@
         <div id="toasts" aria-live="polite"></div>
     </main>
 
-    <script src="assets.js?v=202612021140"></script>
-    <script src="monetize.js?v=202612021140"></script>
-    <script src="game.js?v=202612021140"></script>
+    <script src="assets.js?v=202612021207"></script>
+    <script src="monetize.js?v=202612021207"></script>
+    <script src="game.js?v=202612021207"></script>
 </body>
 </html>

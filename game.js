@@ -8150,7 +8150,7 @@ function hidePointer() {
 // buttons); an explanation waits for "Got it".
 ['pointerdown', 'click'].forEach(type => document.addEventListener(type, e => {
     if (!pointerAllows || tutorialEl.hidden || tutorial.done) return;
-    if (e.target.closest && e.target.closest('#tutorial button')) return;
+    if (e.target.closest && e.target.closest('#tutorial button, #update-wall')) return; // (a required update is never blocked)
     if (pointerAllows.some(el => el && el.contains(e.target))) return;
     e.preventDefault();
     e.stopPropagation();
@@ -11407,6 +11407,67 @@ function renderGrid(mode, poppedIndices = []) {
     }
 }
 
+// --- REQUIRED UPDATES ---
+// In the Android app: as the game opens, and each time it comes back to the front, it asks Google
+// Play whether a newer version is out. Every update is required (the owner's call): if there's one,
+// Google's own update screen comes up (it downloads, installs and restarts the game); back out of
+// it, and a card that only offers Update stays over the game. No Google Play, or no answer: play on.
+const AppUpdates = (() => {
+    const UPDATE_AVAILABLE = 2, UPDATE_IN_PROGRESS = 3, OK = 0; // the add-on's AppUpdateAvailability and AppUpdateResultCode
+    const AGAIN_MS = 60000; // asks at most this often
+    const plugin = nativeApp && window.Capacitor.Plugins && window.Capacitor.Plugins.AppUpdate;
+    let busy = false, askedAt = 0, info = null;
+
+    // play: the add-on to ask (tests hand in a stand-in).
+    async function check(play = plugin) {
+        if (!play || busy || Date.now() - askedAt < AGAIN_MS) return;
+        busy = true;
+        askedAt = Date.now();
+        try {
+            info = await play.getAppUpdateInfo();
+            const waiting = info && (info.updateAvailability === UPDATE_AVAILABLE || info.updateAvailability === UPDATE_IN_PROGRESS);
+            if (!waiting) return document.getElementById('update-wall')?.remove(); // (updated meanwhile)
+            Track.event('update_required', { from: +info.currentVersionCode || 0, to: +info.availableVersionCode || 0 });
+            if (await update(play)) return;
+            wall(play);
+        } catch (e) {
+            // No Google Play on this phone, or it couldn't tell: the game goes on.
+        } finally {
+            busy = false;
+        }
+    }
+
+    // Google's update screen (or, where it isn't allowed, the game's page in the Play Store).
+    // True once the player has said yes.
+    async function update(play) {
+        if (info && info.immediateUpdateAllowed) {
+            const r = await play.performImmediateUpdate();
+            if (r && r.code === OK) return true;
+            Track.event('update_declined', { code: r ? r.code : -1 });
+            return false;
+        }
+        await play.openAppStore();
+        return false;
+    }
+
+    // Over everything, and nothing behind it can be tapped: only Update.
+    function wall(play) {
+        if (document.getElementById('update-wall')) return;
+        const el = document.createElement('div');
+        el.id = 'update-wall';
+        el.className = 'dialog-backdrop';
+        el.innerHTML = `<div class="dialog">
+            <img class="dialog-art" src="${(ASSETS.hero.poses || {}).wave?.[0] || ASSETS.hero.stand}" alt="">
+            <h2>Time to update!</h2>
+            <div class="dialog-body"><p>A new version of the game is ready.</p><p>Update to keep playing!</p></div>
+            <div class="dialog-actions"><button class="btn btn-primary btn-wide">Update</button></div></div>`;
+        el.querySelector('.btn').addEventListener('click', () => update(play).catch(() => play.openAppStore()));
+        document.body.appendChild(el);
+    }
+
+    return { check };
+})();
+
 // --- REMINDERS ---
 // In the Android app, with the player's yes: a few notices that bring them back
 // at a good moment (energy full, a chest open, tomorrow's gift, the Fair, the
@@ -11898,6 +11959,9 @@ if (nativeApp && window.Capacitor.Plugins.App) {
 }
 document.addEventListener('visibilitychange', () => (document.hidden ? Reminders.away() : Reminders.back()));
 Reminders.start();
+// A newer version on Google Play: required (AppUpdates).
+setTimeout(() => AppUpdates.check(), 1500);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) AppUpdates.check(); });
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !nativeApp) {
     navigator.serviceWorker.register('sw.js').catch(() => { /* the game works without it */ });
 }
