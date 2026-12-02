@@ -180,12 +180,12 @@ const DROP_ODDS = [
 // Mansion's producers drop other producers' parts at about this rate).
 const PART_DROP_CHANCE = 0.01;
 
-// Supercharge and Hypercharge (Merge Mansion): every drop is 1 or 2 tiers
-// higher for 2× or 4× the energy. Tap ⚡ next to the energy bar to switch.
+// Super and Hyper (Merge Mansion's Supercharge and Hypercharge): every drop is 1 or 2
+// tiers higher for 2× or 4× the energy. Tap ⚡ next to the energy bar to switch.
 const CHARGE_MODES = [
     { name: 'Normal',      label: '⚡',     cost: 1, boost: 0 },
-    { name: 'Supercharge', label: '⚡⚡',   cost: 2, boost: 1 },
-    { name: 'Hypercharge', label: '⚡⚡⚡', cost: 4, boost: 2 },
+    { name: 'Super', label: '⚡⚡',   cost: 2, boost: 1 },
+    { name: 'Hyper', label: '⚡⚡⚡', cost: 4, boost: 2 },
 ];
 
 // Boosters (Merge Mansion). Two alike merge into the next size; double-tap one
@@ -3843,7 +3843,7 @@ function renderWorld(scene) {
 // path near the middle. From too far off to watch she turns up a short way
 // off first; with animations off, she just turns up, as she always did.
 const HERO_TALL = 90; // her height, in world units (a barn is about 250)
-const hero = { x: null, y: null, face: 1, walk: null, raf: 0 };
+const hero = { x: null, y: null, face: 1, walk: null, raf: 0, pose: null, poseFace: 1, posedAt: 0 };
 const HERO_WALK = 250;    // world units a second at a walk (the screen is 340 across)
 const HERO_LONGEST = 2.6; // seconds: a longer way is run, to take no more than this
 const HERO_FAR = 1700;    // further than this by the way round: she turns up HERO_NEAR from the place and walks the rest
@@ -4060,16 +4060,19 @@ function addHero(ui) {
     const el = document.createElement('div');
     el.className = 'hero';
     // Her picture; and, shown on the move, the same picture in pieces (above her shorts, and each leg), so her
-    // legs can step. Where it's cut is the picture's own (ASSETS.hero.rig).
+    // legs can step. Where it's cut is the picture's own (ASSETS.hero.rig). And the pose she strikes, if any
+    // (heroPose), in its own picture over her feet.
     const { stand, rig } = ASSETS.hero;
     const pic = (cls, style = '') => `<img class="${cls}" src="${stand}" alt="" draggable="false"${style ? ` style="${style}"` : ''}>`;
     const parts = rig ? `<span class="hero-rig">${pic('hero-top', `clip-path:${rig.top}`)}${
         rig.legs.map((clip, i) => pic('hero-leg', `clip-path:${clip};transform-origin:${rig.hips[i]}`)).join('')}</span>` : '';
-    el.innerHTML = `<i class="hero-shadow"></i><span class="hero-body">${pic('hero-art')}${parts}</span>`;
+    const posed = ASSETS.hero.poses ? `<span class="hero-pose" style="left:${(ASSETS.hero.feet || 0.5) * 100}%"><img alt="" draggable="false"></span>` : '';
+    el.innerHTML = `<i class="hero-shadow"></i><span class="hero-body">${pic('hero-art')}${parts}${posed}</span>`;
     el.classList.toggle('rigged', !!rig);
     ui.appendChild(el);
     placeHero(el);
     heroBody(el, 0, 0);
+    if (hero.pose && !hero.walk) showPose(el, hero.pose, hero.poseFace); // the map was drawn again mid-pose
     if (hero.walk) { el.classList.add('walking'); if (!hero.raf) hero.raf = requestAnimationFrame(stepHero); } // the map was drawn again mid-stride
     // A moment later: if a prop now stands where she was, she steps off it.
     setTimeout(() => {
@@ -4453,7 +4456,7 @@ function heroFollow(view, stage) {
     const [x, y] = hero.walk ? hero.walk.way[hero.walk.way.length - 1] : [hero.x, hero.y];
     if (Math.abs(x - cx) < hw * 0.85 && y - HERO_TALL > cy - hh * 0.9 && y < cy + hh * 0.8) return;
     const at = placeStand(cx, cy, hw, hh) || standNear(cx, cy + hh * 0.2, true, Math.min(hw, hh) * 0.7);
-    if (at) heroGo(at, { then: () => heroPose('wave', 1800) });
+    if (at) heroGo(at, { then: () => { const folk = townFolkNear(); heroPose('wave', 1800, folk && folk[0] < hero.x - 10 ? -1 : 1); } });
 }
 
 // Looking at a place with set spots for her (PLACE_SPOTS[id].stand): the one in view
@@ -4474,20 +4477,38 @@ function placeStand(cx, cy, hw, hh) {
     return best;
 }
 
-// What she's doing: hammering away at a job (a swing), or what she's thinking,
-// in a little bubble over her head.
+// What she's doing: hammering away at a job, jumping for joy, pointing, waving... in its own
+// picture (ASSETS.hero.poses); a pose with none shows in a little bubble over her head.
 const HERO_EMOTE = { hammer: '🔨', think: '💭', point: '❗', wave: '👋', clap: '👏', carry: '📦' };
 let heroPoseTimer = 0;
 
-// She strikes a pose (back to standing after `ms`, if given).
-function heroPose(name, ms) {
+// She strikes a pose (back to standing after `ms`, if given). face: -1 to turn it the other
+// way (pointing or waving to her left).
+function heroPose(name, ms, face = 1) {
     const el = heroEl();
     if (!el) return;
     clearTimeout(heroPoseTimer);
-    el.dataset.pose = name;
+    hero.pose = name === 'stand' ? null : name;
+    hero.poseFace = face;
+    hero.posedAt = Date.now();
+    showPose(el, name, face);
     if (name === 'stand') return el.querySelector('.emote')?.remove();
-    if (HERO_EMOTE[name]) emote(HERO_EMOTE[name], ms || 1800);
+    if (HERO_EMOTE[name] && !(ASSETS.hero.poses || {})[name]) emote(HERO_EMOTE[name], ms || 1800);
     if (ms) heroPoseTimer = setTimeout(() => heroPose('stand'), ms);
+}
+
+// Her picture for a pose: its own, at its height on the sheet next to her standing one, her
+// feet where they were.
+function showPose(el, name, face = 1) {
+    el.dataset.pose = name;
+    const set = (ASSETS.hero.poses || {})[name], box = el.querySelector('.hero-pose');
+    el.classList.toggle('posed', !!(set && box));
+    if (!set || !box) return;
+    const img = box.querySelector('img'), [src, tall, feet] = set;
+    if (img.getAttribute('src') !== src) img.src = src;
+    img.style.translate = `${-feet * 100}% 0`;
+    box.style.height = (100 * tall) / (ASSETS.hero.tall || tall) + '%';
+    box.style.scale = face < 0 ? '-1 1' : '';
 }
 
 // A little bubble over her head for a moment.
@@ -4500,6 +4521,55 @@ function emote(what, ms = 1800) {
     bubble.innerHTML = iconize(what);
     el.appendChild(bubble);
     setTimeout(() => bubble.remove(), ms);
+}
+
+// Left alone on the map a while (nothing tapped or dragged), she points the way to a job you
+// could do next; on the town square she waves to its people instead. Then again now and then.
+const HERO_IDLE_MS = 7000; // how long you've done nothing first
+const HERO_IDLE_AGAIN = 15000; // and since she last struck a pose or stopped walking
+
+function heroIdle() {
+    const now = Date.now();
+    if (currentScene !== 'map' || !dialogEl.hidden || fixing || hero.walk || hero.pose || document.hidden || openingOn
+        || now - lastActivity < HERO_IDLE_MS || now - hero.posedAt < HERO_IDLE_AGAIN) return;
+    const el = heroEl();
+    if (!el || el.closest('.world-view.far')) return;
+    const r = el.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) return; // out of sight
+    const toward = x => (x < hero.x - 10 ? -1 : 1);
+    const folk = townFolkNear();
+    if (folk) return heroPose('wave', 2000, toward(folk[0]));
+    const job = nextJobXY();
+    if (job) heroPose('point', 2600, toward(job[0]));
+    else hero.posedAt = now; // nothing to point at: not again for a while
+}
+
+// On the town square: where (world units) its nearest person stands; else null.
+function townFolkNear() {
+    const spots = PLACE_SPOTS.town;
+    if (!(ASSETS.plots || {}).town || !spots || hero.x === null) return null;
+    const [bx, by, bw, bh] = plotBox('town');
+    if (hero.x < bx || hero.x > bx + bw || hero.y < by || hero.y > by + bh) return null;
+    let best = null, far = Infinity;
+    npcs.forEach(npc => {
+        const at = spots.homes[npc.home];
+        if (!at) return;
+        const x = bx + (at[0] / 100) * bw, y = by + (at[1] / 100) * bh, d = Math.hypot(x - hero.x, y - hero.y);
+        if (d < far) { far = d; best = [x, y]; }
+    });
+    return best;
+}
+
+// Where (world units) the job she'd do next is: one that's ready, the nearest first; else the nearest open one.
+function nextJobXY() {
+    let best = null, score = Infinity;
+    openTasks().forEach(t => {
+        const at = jobWorldXY(t);
+        if (!at) return;
+        const d = Math.hypot(at[0] - hero.x, at[1] - hero.y) + (taskReady(t) ? 0 : 100000);
+        if (d < score) { score = d; best = at; }
+    });
+    return best;
 }
 
 // A job done: she jumps for joy, then claps.
@@ -4548,20 +4618,20 @@ function placeBanner(id) {
     const ads = SalesAds.ready(); // an ad network to show them
     const next = firstLandForSale() || Object.keys(AREAS).find(a => !unlocks[a]);
     switch (id) {
-        case 'shop': return { icon: uiIcon('offer', '🏪'), name: 'Market', what: 'Deeds, offers and more', go: () => goTo('market'), spot: 'market' };
-        case 'deeds': return { icon: `<img src="${ASSETS.props.deed}" alt="📜">`, name: 'Land Deeds',
+        case 'shop': return { icon: uiIcon('offer', '🏪'), name: 'Market', what: 'New land, offers and more', go: () => goTo('market'), spot: 'market' };
+        case 'deeds': return { icon: `<img src="${landPicture(next)}" alt="📜">`, name: 'New Land',
             what: !next ? 'All the land is yours!' : quests.level < AREAS[next].level ? `${AREAS[next].name} · ${uiIcon('lock', '🔒')} Lv ${AREAS[next].level}` : `${AREAS[next].name} · 💵 ${shortNumber(AREAS[next].cost)}`,
             go: () => (next ? offerDeed(next) : toast('All the land is yours!')), hot: !!firstLandForSale() };
         case 'guide': return maxTier < NAMES.barn.length - 1 && { icon: `<img src="${ASSETS.props.upgrade}" alt="📘">`, name: 'Growth Guide',
             what: `Everything grows one size bigger · 💵 ${shortNumber(guideCost())}`, go: offerUpgrade };
-        case 'manual': return !!manualCost() && { icon: `<img src="${ASSETS.props.manual}" alt="📕">`, name: 'Workshop Manual',
+        case 'manual': return !!manualCost() && { icon: `<img src="${manualPicture()}" alt="📕">`, name: 'Workshop Manual',
             what: `Tools merge one step further · 💵 ${shortNumber(manualCost())}`, go: offerManual };
         case 'energy': return { icon: uiIcon('energy', '⚡'), name: 'Energy', what: 'Refill your ⚡ and keep merging', go: () => openEnergy() };
         case 'treasure': return { icon: uiIcon('gem', '💎'), name: 'Gems & Chests', what: 'Gem packs and treasure chests', go: () => openShop() };
         case 'deals': return { icon: uiIcon('sale', '🏷️'), name: 'Daily Deals', what: 'New bargains every day', go: openDailyDeals, hot: dealsWaiting() };
         // (Shown whenever ads may play here, also while the next one loads: a tap then says so.)
         case 'well': return SalesAds.allowed() && { icon: uiIcon('ad', '📺'), name: 'Wishing Well',
-            what: adsLeftToday() <= 0 ? 'Resting until tomorrow' : ads ? 'Watch a short ad: a free gift!' : 'A gift is on its way…', go: wishingWell, hot: adsLeft() > 0 };
+            what: adsLeftToday() <= 0 ? 'Resting until tomorrow' : ads ? 'Watch a short ad: win a prize!' : 'A prize is on its way…', go: wishingWell, hot: adsLeft() > 0 };
         case 'missions': return { icon: uiIcon('jobs', '📋'), name: 'Missions', what: 'Daily tasks, and a chest when they\'re done', go: openDailyGoals, hot: dailyClaimable() > 0 };
         case 'show': return ads && { icon: uiIcon('ad', '📺'), name: 'Showtime!', what: adsLeft() > 0 ? `Watch a show for ⚡${AD_ENERGY}` : 'Next show tomorrow', go: () => { if (adsLeft() > 0) { watchAdForEnergy(); refreshPlaces(); } else toast('Next show tomorrow!'); }, hot: adsLeft() > 0 };
     }
@@ -5120,8 +5190,9 @@ function openItemSource(task, need) {
         };
         const land = need.own;
         showDialog({
-            title: land ? `${AREAS[land].name} deed` : TASK_STATS[need.stat].label,
-            body: `<p>${land ? `Buy the ${AREAS[land].name} deed in the Market${quests.level < AREAS[land].level ? ` (from level ${AREAS[land].level})` : ''}.` : how[need.stat]}</p>`,
+            art: land ? landPicture(land) : null,
+            title: land ? `Buy the ${AREAS[land].name}` : TASK_STATS[need.stat].label,
+            body: `<p>${land ? `Buy the ${AREAS[land].name} in the Market${quests.level < AREAS[land].level ? ` (from level ${AREAS[land].level})` : ''}.` : how[need.stat]}</p>`,
             actions: [land ? { label: 'Go to the Market', primary: true, wide: true, onClick: () => goTo('market') }
                 : { label: `Go to the ${AREAS[deliveryBoard()].name} board`, primary: true, wide: true, onClick: () => goTo(deliveryBoard()) }, back],
         });
@@ -5497,67 +5568,67 @@ const CHAPTERS = [
     { title: 'A Note in the Planks', scene: [['mayor', 'Welcome to Sunnyvale!']], jobs: jobsIn('barnyard'), // the opening tells chapter 1
       end: [['narrator', 'That night, you walk past the Mayor\'s window.'],
           ['narrator', 'He sits alone with an old photo. It shows a little boy with a toy bell.'],
-          ['narrator', 'A smiling lady hugs the boy. The Mayor softly touches her face.'],
-          ['mayor', 'Twenty years... Where are you now, my boy?'],
+          ['narrator', 'A smiling lady hugs the boy. The Mayor softly touches her face.', null, null, 'sad'],
+          ['mayor', 'Twenty years... Where are you now, my boy?', null, null, 'sad'],
           ['narrator', 'Then he sees you. He hides the photo and shuts the curtains!'],
           ['narrator', 'Who are the lady and the boy? To be continued...', 'Next chapter!']],
       endRecap: 'The Mayor has a secret photo of a little boy with a toy bell.' },
     { title: 'The Silver Key',
       scene: [['narrator', 'That night, the hens wake up. Bok, bok, BOK!'],
-          ['narrator', 'You run out with a lamp. The hen house door is swinging open...'],
-          ['hattie', 'Something was in there! My hens don\'t yell for nothing.'],
-          ['ruby', 'Then let\'s fix the hen house and look around.', 'Let\'s look!']],
+          ['narrator', 'You run out with a lamp. The hen house door is swinging open...', null, null, 'sad'],
+          ['hattie', 'Something was in there! My hens don\'t yell for nothing.', null, null, 'sad'],
+          ['ruby', 'Then let\'s fix the hen house and look around.', 'Let\'s look!', null, 'calm']],
       jobs: jobsIn('henhouse', 'bigbarn'),
       end: [['narrator', 'Late that night, you look out at Bram\'s ranch.'],
           ['narrator', 'A long black car stops at the gate. A man in a grey coat gets out.'],
-          ['narrator', 'A lady in goggles stays at the wheel. She stares at your farm.'],
-          ['narrator', 'And Bram walks out to meet the man!'],
-          ['narrator', 'They shake hands. The man gives Bram a fat envelope.'],
-          ['narrator', 'Bram hides it in his pocket. He looks all around. Did anyone see?'],
-          ['narrator', 'Is Bram selling his ranch? Is he lying to you? To be continued...', 'Next chapter!']],
+          ['narrator', 'A lady in goggles stays at the wheel. She stares at your farm.', null, null, 'angry'],
+          ['narrator', 'And Bram walks out to meet the man!', null, null, 'sad'],
+          ['narrator', 'They shake hands. The man gives Bram a fat envelope.', null, null, 'sad'],
+          ['narrator', 'Bram hides it in his pocket. He looks all around. Did anyone see?', null, null, 'sad'],
+          ['narrator', 'Is Bram selling his ranch? Is he lying to you? To be continued...', 'Next chapter!', null, 'sad']],
       endRecap: 'Bram met the man in the grey coat at night. Is he selling his ranch?' },
     { title: 'The Big Wheel',
-      scene: [['narrator', 'The next morning, Bram will not look at you.'],
-          ['hattie', 'Morning. Can\'t talk. Busy. Very busy!'],
+      scene: [['narrator', 'The next morning, Bram will not look at you.', null, null, 'sad'],
+          ['hattie', 'Morning. Can\'t talk. Busy. Very busy!', null, null, 'sad'],
           ['ruby', 'What\'s up with him? He ran off like a scared chicken.'],
           ['narrator', 'Down the road, the long black car is parked again. Its lights are off.'],
           ['mayor', 'That is Mr. Grimsby\'s car. He is watching us.'],
-          ['narrator', 'The lady in goggles writes in a little black book.'],
-          ['ruby', 'Let them watch. We work faster than they snoop.'],
-          ['mayor', 'To the fields! The big wheel from the note must be out there.', 'Let\'s go!']],
+          ['narrator', 'The lady in goggles writes in a little black book.', null, null, 'angry'],
+          ['ruby', 'Let them watch. We work faster than they snoop.', null, null, 'angry'],
+          ['mayor', 'To the fields! The big wheel from the note must be out there.', 'Let\'s go!', null, 'happy']],
       jobs: jobsOf('farm', 'hay'),
       end: [['narrator', 'That night, the black car parks under the Town Hall tower.'],
-          ['narrator', 'The man in the grey coat looks up at the empty bell spot for a long, long time.'],
+          ['narrator', 'The man in the grey coat looks up at the empty bell spot for a long, long time.', null, null, 'calm'],
           ['narrator', 'Then, very softly, he sings.'],
-          ['stranger', 'Ding, dong, the day is done. Come home, come home, everyone...'],
-          ['stranger', 'I miss you, Mom.'],
+          ['stranger', 'Ding, dong, the day is done. Come home, come home, everyone...', null, null, 'sad'],
+          ['stranger', 'I miss you, Mom.', null, null, 'sad'],
           ['stranger', 'I\'m coming home, Dad. My way.'],
           ['narrator', 'What does he mean? To be continued...', 'Next chapter!']],
       endRecap: 'At night, Reggie stood under the empty bell tower: "I\'m coming home, Dad. My way."' },
     { title: 'Fog Over Town',
       scene: () => [['narrator', 'A thick fog sits over the town square.'],
-          ['narrator', 'The Mayor has not come out of his house for three days.'],
-          ['ruby', 'And no new note for days. I\'m worried about our Friend.'],
-          ['ruby', 'That black car followed their lantern into town. We have to hurry.'],
+          ['narrator', 'The Mayor has not come out of his house for three days.', null, null, 'sad'],
+          ['ruby', 'And no new note for days. I\'m worried about our Friend.', null, null, 'sad'],
+          ['ruby', 'That black car followed their lantern into town. We have to hurry.', null, null, 'sad'],
           guessLine('Before we go... who do you think the Friend is?'),
-          ['hattie', 'Let\'s clear that fog. And get the Mayor out of his house!', 'Let\'s go!']],
+          ['hattie', 'Let\'s clear that fog. And get the Mayor out of his house!', 'Let\'s go!', null, 'happy']],
       jobs: ['town1', 'town2', 'town3', 'town4', ...jobsOf('fert', 'aqua')],
       end: [['narrator', 'That night, there is a knock at the Mayor\'s door.'],
           ['narrator', 'The Mayor opens it. A tall man in a grey coat stands in the rain.'],
           ['stranger', 'Hello, Dad.'],
-          ['mayor', 'Reggie...?'],
-          ['stranger', 'You never said Mom\'s name again, Dad. Not once.'],
+          ['mayor', 'Reggie...?', null, null, 'sad'],
+          ['stranger', 'You never said Mom\'s name again, Dad. Not once.', null, null, 'sad'],
           ['narrator', 'The door closes. Outside, the black car waits in the rain.'],
           ['rook', 'Hurry up, Grimsby. The boss does not like to wait.'],
           ['narrator', 'A boss? Who is Grimsby\'s boss? To be continued...', 'Next chapter!']],
       endRecap: 'Reggie knocked on the Mayor\'s door: "Hello, Dad." But who is his boss?' },
     { title: 'The Golden Bell',
       scene: () => [['narrator', 'In the morning, the Mayor looks so tired. Reggie is gone.'],
-          ['mayor', 'We talked all night. Then we had a fight again. Just like before.'],
-          ['narrator', 'The Harvest Festival is coming. A new letter waits in the mailbox.'],
-          ['letter', 'Dear Mayor, on Festival Day I will buy the whole valley. No bell, no town. Ha!', null, '— Mr. Crane, boss of Grimsby Land Co.'],
+          ['mayor', 'We talked all night. Then we had a fight again. Just like before.', null, null, 'sad'],
+          ['narrator', 'The Harvest Festival is coming. A new letter waits in the mailbox.', null, null, 'calm'],
+          ['letter', 'Dear Mayor, on Festival Day I will buy the whole valley. No bell, no town. Ha!', null, '— Mr. Crane, boss of Grimsby Land Co.', 'angry burnt'],
           ['mayor', 'Mr. Crane? So Reggie works for him...'],
-          ['mayor', 'If the bell does not ring at the festival... the families will sell.'],
+          ['mayor', 'If the bell does not ring at the festival... the families will sell.', null, null, 'sad'],
           restoration.done.includes('town6') ? ['hattie', 'But we found it! Let\'s ring it LOUD!', 'Yee-haw!']
               : guessLine('This is it. Last chance: who is the Friend?', 'Let\'s find that bell!')],
       jobs: ['town5', 'town6', ...jobsOf('flower'), 'town7'] },
@@ -5568,28 +5639,28 @@ const CHAPTERS = [
 function guessLine(question, then = 'We\'ll see!') {
     const pick = (label, guess, reply) => ({ label, guess, reply: [...reply, ['narrator', 'You write your guess in your notebook.', then]] });
     return ['ruby', question, [
-        pick('Ellis?', 'ruby', [['ruby', 'Me?! Ha! My writing is way too messy.']]),
-        pick('Mae?', 'poppy', [['poppy', 'Me? Oh, I would draw flowers on every note!']]),
-        pick('Mira?', 'finn', [['ruby', 'Mira? She can barely spell "fish"!']]),
+        pick('Ellis?', 'ruby', [['ruby', 'Me?! Ha! My writing is way too messy.', null, null, 'happy']]),
+        pick('Mae?', 'poppy', [['poppy', 'Me? Oh, I would draw flowers on every note!', null, null, 'happy']]),
+        pick('Mira?', 'finn', [['ruby', 'Mira? She can barely spell "fish"!', null, null, 'happy']]),
         pick('Marigold?', 'marigold', [['ruby', 'The shop lady? Hmm... she does know a lot.']]),
-    ]];
+    ], null, 'calm'];
 }
 
 const STORY_END = [['narrator', 'Every barn, field and pond is fixed.'],
-    ['mayor', 'Sunnyvale is the happiest town in the valley again. And my son is home.'],
-    ['narrator', 'Reggie says sorry for scaring Marigold. She gives him a cinnamon bun.'],
+    ['mayor', 'Sunnyvale is the happiest town in the valley again. And my son is home.', null, null, 'happy'],
+    ['narrator', 'Reggie says sorry for scaring Marigold. She gives him a cinnamon bun.', null, null, 'happy'],
     ['shopkeeper', 'And every night, the Golden Bell rings for you, dear.'],
     ['narrator', 'Reggie and his dad ring it together. They sing his mom\'s song.'],
-    ['finn', 'Now... about that Silver Bell.', 'Tell me more!']];
+    ['finn', 'Now... about that Silver Bell.', 'Tell me more!', null, 'happy']];
 
 // A little scene when a whole land is back, played after its reward.
 const LAND_STORY = {
-    barn: [['ruby', 'The barn looks brand new. Not bad, newbie... I mean, boss!'], ['hattie', 'And the animals love it!'], ['mayor', 'The barn is done. Next, the fields!']],
-    farm: [['hattie', 'Rows and rows of food!'], ['mayor', 'Now the families will have food when they come home.']],
-    hay: [['hattie', 'The windmill turns again!'], ['ruby', 'Fresh bread for everyone! I bet Grimsby can smell it from his car.']],
-    fert: [['poppy', 'The best soil in the whole valley!'], ['poppy', 'Our plants will grow as tall as Bram!'], ['hattie', 'Ha! Good luck with that.']],
-    aqua: [['finn', 'The fish are jumping again!'], ['finn', 'Come row with me any time, friend.']],
-    flower: [['poppy', 'Every flower is blooming!'], ['mayor', 'Sunnyvale has never looked so pretty.']],
+    barn: [['ruby', 'The barn looks brand new. Not bad, newbie... I mean, boss!', null, null, 'happy'], ['hattie', 'And the animals love it!'], ['mayor', 'The barn is done. Next, the fields!', null, null, 'happy']],
+    farm: [['hattie', 'Rows and rows of food!', null, null, 'happy'], ['mayor', 'Now the families will have food when they come home.', null, null, 'happy']],
+    hay: [['hattie', 'The windmill turns again!', null, null, 'happy'], ['ruby', 'Fresh bread for everyone! I bet Grimsby can smell it from his car.', null, null, 'happy']],
+    fert: [['poppy', 'The best soil in the whole valley!'], ['poppy', 'Our plants will grow as tall as Bram!', null, null, 'happy'], ['hattie', 'Ha! Good luck with that.']],
+    aqua: [['finn', 'The fish are jumping again!', null, null, 'happy'], ['finn', 'Come row with me any time, friend.']],
+    flower: [['poppy', 'Every flower is blooming!', null, null, 'happy'], ['mayor', 'Sunnyvale has never looked so pretty.', null, null, 'happy']],
 };
 
 // The jobs that turn up a piece of the map (the Town Hall's `after` lists them too).
@@ -5603,13 +5674,13 @@ function mapPiecesFound() {
 function mapBeat(...found) {
     return () => {
         const n = mapPiecesFound();
-        const after = n === 4 ? [['narrator', 'The four pieces fit together. The map is whole!'],
-            ['narrator', 'A big red X is drawn... on the Town Hall tower!'],
+        const after = n === 4 ? [['narrator', 'The four pieces fit together. The map is whole!', null, null, 'happy'],
+            ['narrator', 'A big red X is drawn... on the Town Hall tower!', null, null, 'happy'],
             ['mayor', 'The tower? But its stairs are broken!'],
-            ['ruby', 'Then we fix them. Every last one.', 'Let\'s go!']]
+            ['ruby', 'Then we fix them. Every last one.', 'Let\'s go!', null, 'happy']]
             : n === 1 ? [['mayor', 'It is a map of Sunnyvale! Someone tore it into pieces.'],
                 ['ruby', 'Smart. One piece alone tells Grimsby nothing.', 'I\'ll find the rest!']]
-            : [['ruby', 'It fits right next to the other piece!', 'Keep looking!']];
+            : [['ruby', 'It fits right next to the other piece!', 'Keep looking!', null, 'happy']];
         return [...found, ['narrator', `It is a torn piece of a map! You have ${n} of 4.`], ...after];
     };
 }
@@ -5619,32 +5690,32 @@ const did = id => restoration.done.includes(id);
 
 const STORY_BEATS = {
     // Chapter 1: A Note in the Planks
-    barn1: [['ruby', 'Hi! I\'m Ellis. I fix stuff. Nice work, newbie!'],
+    barn1: [['ruby', 'Hi! I\'m Ellis. I fix stuff. Nice work, newbie!', null, null, 'happy'],
         ['ruby', 'Hey... what\'s that under the planks?'],
         ['narrator', 'A rolled-up note, closed with green wax. The wax is shaped like a tiny bell.'],
-        ['note', 'Welcome, farmer. The Golden Bell is safe, but hidden. Fix the farm and follow my notes.', null, ''],
-        ['note', 'Please hurry. He is watching me.'],
+        ['note', 'Welcome, farmer. The Golden Bell is safe, but hidden. Fix the farm and follow my notes.', null, '', 'calm'],
+        ['note', 'Please hurry. He is watching me.', null, null, 'sad torn'],
         ['ruby', 'Who is watching? And who wrote this?', [
-            { label: 'I\'ll find out!', reply: [['ruby', 'Ha! I like you already.']] },
-            { label: 'Spooky...', reply: [['ruby', 'Spooky? A bit. So let\'s hurry!']] }]]],
-    barn2: [['hattie', 'Howdy, partner! I\'m Bram. I look after the animals.'],
+            { label: 'I\'ll find out!', reply: [['ruby', 'Ha! I like you already.', null, null, 'happy']] },
+            { label: 'Spooky...', reply: [['ruby', 'Spooky? A bit. So let\'s hurry!', null, null, 'calm']] }]]],
+    barn2: [['hattie', 'Howdy, partner! I\'m Bram. I look after the animals.', null, null, 'happy'],
         ['hattie', 'My hens ran off the night of the storm. Something gave them a big scare.'],
         ['hattie', 'Animals don\'t lie. Somebody was out here that night.', 'Who?']],
-    barn4: [['ruby', 'Fixed! But this feed bin is empty, Bram.'],
+    barn4: [['ruby', 'Fixed! But this feed bin is empty, Bram.', null, null, 'sad'],
         ['hattie', 'I know. The storm took my feed... and all my money.'],
         ['hattie', 'Shh! Don\'t tell anyone. Please?', [
             { label: 'I won\'t tell.', reply: [['hattie', 'Thanks, partner. You\'re a good egg.']] },
-            { label: 'We can help!', reply: [['hattie', 'That\'s kind. But I have to fix this myself.']] }]]],
-    barn6: [['shopkeeper', 'Yoo-hoo! I\'m Marigold. I run the Market in town.'],
+            { label: 'We can help!', reply: [['hattie', 'That\'s kind. But I have to fix this myself.', null, null, 'sad']] }], null, 'sad']],
+    barn6: [['shopkeeper', 'Yoo-hoo! I\'m Marigold. I run the Market in town.', null, null, 'happy'],
         ['shopkeeper', 'I brought you cinnamon buns. Welcome to Sunnyvale, dear!'],
         ['hattie', 'Marigold\'s buns are the best in the whole valley!'],
-        ['shopkeeper', 'Hee hee! Come see my shop. I have a bit of everything.', 'Thanks!']],
+        ['shopkeeper', 'Hee hee! Come see my shop. I have a bit of everything.', 'Thanks!', null, 'happy']],
     barn7: [['ruby', 'This old pump is as rusty as Mira\'s boat.'],
-        ['hattie', 'You sure look at Mira\'s boat a lot, Ellis.'],
-        ['ruby', 'I do NOT! I look at all the boats. The same amount!'],
-        ['hattie', 'Uh-huh. Your ears are going red, buddy.', 'Ha!']],
+        ['hattie', 'You sure look at Mira\'s boat a lot, Ellis.', null, null, 'happy'],
+        ['ruby', 'I do NOT! I look at all the boats. The same amount!', null, null, 'happy'],
+        ['hattie', 'Uh-huh. Your ears are going red, buddy.', 'Ha!', null, 'happy']],
     barn9: [['narrator', 'That night, you see a little gold light out by the fence.'],
-        ['narrator', 'It bobs up and down... then it is gone.'],
+        ['narrator', 'It bobs up and down... then it is gone.', null, null, 'calm'],
         ['ruby', 'Someone with a lantern! Out here, at night?'],
         ['ruby', 'Mira goes night fishing. Just saying.', 'Hmm...']],
     barn10: [['narrator', 'Your new mailbox has its first letter. The paper is grey and stiff.'],
@@ -5652,408 +5723,408 @@ const STORY_BEATS = {
         ['mayor', 'Grimsby! He wants every farm in the valley.'],
         ['mayor', 'He wants to turn our fields into one giant parking lot!'],
         ['ruby', 'So, newbie. Are you selling?', [
-            { label: 'Never!', reply: [['ruby', 'That\'s what I like to hear!']] },
-            { label: 'How much?', reply: [['ruby', 'HOW MUCH?! ...Ha, you\'re kidding. Right?'], ['mayor', 'Oh, my poor heart!']] }]]],
+            { label: 'Never!', reply: [['ruby', 'That\'s what I like to hear!', null, null, 'happy']] },
+            { label: 'How much?', reply: [['ruby', 'HOW MUCH?! ...Ha, you\'re kidding. Right?', null, null, 'happy'], ['mayor', 'Oh, my poor heart!', null, null, 'happy']] }]]],
     barn14: [['narrator', 'The Mayor knits very fast. But it is not a pump cover...'],
         ['narrator', 'It is a tiny blue scarf. A big R is sewn on it.'],
         ['hattie', 'Who is R, Mayor?'],
-        ['mayor', 'R? R is for... Round! A round scarf. For the pump! Excuse me!', 'Hmm...']],
+        ['mayor', 'R? R is for... Round! A round scarf. For the pump! Excuse me!', 'Hmm...', null, 'happy']],
     barn20: [['narrator', 'Under the dust, you find two sets of footprints.'],
         ['narrator', 'Small boots with flour on them. And big, shiny city shoes.'],
-        ['ruby', 'Nobody in Sunnyvale wears city shoes.'],
-        ['mayor', 'Ahem! Nobody at all. Ha... ha.'],
-        ['hattie', 'Mayor, why are you sweating?', 'Hmm!']],
-    barn27: [['ruby', 'One bench, made by me!'],
-        ['hattie', 'That\'s a bench for two. Who sits with you, Ellis?'],
-        ['ruby', 'My hammer. My hammer sits with me.'],
-        ['hattie', 'Sure. And Mira just HAPPENS to walk past here every day.', 'Ha!']],
+        ['ruby', 'Nobody in Sunnyvale wears city shoes.', null, null, 'calm'],
+        ['mayor', 'Ahem! Nobody at all. Ha... ha.', null, null, 'calm'],
+        ['hattie', 'Mayor, why are you sweating?', 'Hmm!', null, 'happy']],
+    barn27: [['ruby', 'One bench, made by me!', null, null, 'happy'],
+        ['hattie', 'That\'s a bench for two. Who sits with you, Ellis?', null, null, 'happy'],
+        ['ruby', 'My hammer. My hammer sits with me.', null, null, 'happy'],
+        ['hattie', 'Sure. And Mira just HAPPENS to walk past here every day.', 'Ha!', null, 'happy']],
     // Chapter 2: The Silver Key
     hen3: [['narrator', 'In the nest, there is no egg. There is a little silver key!'],
         ['narrator', 'A tiny bell is carved on the top.'],
-        ['hattie', 'My hens can\'t lay keys!'],
-        ['ruby', 'Somebody dropped this in a hurry. The night of the storm, I bet.', 'I\'ll keep it safe.']],
+        ['hattie', 'My hens can\'t lay keys!', null, null, 'happy'],
+        ['ruby', 'Somebody dropped this in a hurry. The night of the storm, I bet.', 'I\'ll keep it safe.', null, 'calm']],
     hen7: [['ruby', 'Hey, Bram. Where\'s your fancy saddle? The one with the stars?'],
-        ['hattie', 'I sold it. To buy feed for the hens.'],
-        ['ruby', 'But you LOVED that saddle!'],
-        ['hattie', 'I love my hens more. Now drop it, Ellis.', 'Poor Bram...']],
-    barn35: [['narrator', 'A grey letter waits on the Mayor\'s desk. He reads it and goes white.'],
-        ['mayor', 'This writing... I know this writing!'],
-        ['narrator', 'He rips it up and throws it in the fire.'],
+        ['hattie', 'I sold it. To buy feed for the hens.', null, null, 'sad'],
+        ['ruby', 'But you LOVED that saddle!', null, null, 'sad'],
+        ['hattie', 'I love my hens more. Now drop it, Ellis.', 'Poor Bram...', null, 'sad']],
+    barn35: [['narrator', 'A grey letter waits on the Mayor\'s desk. He reads it and goes white.', null, null, 'sad'],
+        ['mayor', 'This writing... I know this writing!', null, null, 'sad'],
+        ['narrator', 'He rips it up and throws it in the fire.', null, null, 'sad'],
         ['mayor', 'Not a word to anyone. Please, my friend.', [
             { label: 'Your secret is safe.', reply: [['mayor', 'Thank you. You are a true friend.']] },
-            { label: 'What did it say?', reply: [['mayor', 'Nothing! Old news. Very, very old news.']] }]]],
+            { label: 'What did it say?', reply: [['mayor', 'Nothing! Old news. Very, very old news.', null, null, 'calm']] }], null, 'calm']],
     barn41: [['shopkeeper', 'Mayor, dear. Any word from... him?'],
-        ['mayor', 'Not one word, Marigold. Not in twenty years.'],
+        ['mayor', 'Not one word, Marigold. Not in twenty years.', null, null, 'sad'],
         ['shopkeeper', 'Twenty years. Ever since June got sick...'],
-        ['mayor', 'Shh! Please, Marigold. It still hurts to hear her name.'],
-        ['narrator', 'They both go quiet. Then they see you, and smile too big.'],
-        ['shopkeeper', 'Cinnamon buns, anyone? Hee hee!', 'Who is June?!']],
-    barn44: [['narrator', 'Bram gets a grey letter too.'],
+        ['mayor', 'Shh! Please, Marigold. It still hurts to hear her name.', null, null, 'sad'],
+        ['narrator', 'They both go quiet. Then they see you, and smile too big.', null, null, 'calm'],
+        ['shopkeeper', 'Cinnamon buns, anyone? Hee hee!', 'Who is June?!', null, 'happy']],
+    barn44: [['narrator', 'Bram gets a grey letter too.', null, null, 'angry'],
         ['letter', 'Dear Bram, I know about your money trouble. Sell me your ranch, and it all goes away.'],
-        ['narrator', 'Bram reads it twice. Then he puts it in his pocket. He does not throw it away...', 'Uh-oh.']],
-    hen10: [['hattie', 'The hens came home! All of them!'],
+        ['narrator', 'Bram reads it twice. Then he puts it in his pocket. He does not throw it away...', 'Uh-oh.', null, 'sad']],
+    hen10: [['hattie', 'The hens came home! All of them!', null, null, 'happy'],
         ['hattie', 'They still hide when a car goes by, though. Poor babies.'],
         ['hattie', 'Thank you, partner. You\'re family now.', 'Aww!']],
     big2: mapBeat(['narrator', 'One scroll is not like the others. It is torn...']),
     big3: [['ruby', 'Look what fell off the shelf. An old festival photo!'],
-        ['ruby', 'That\'s me at six. And that\'s Mira, pushing me into the pond.'],
-        ['hattie', 'And you\'re smiling in the picture! Ha!'],
-        ['ruby', 'I was smiling at the pond. It was a nice pond.', 'Sure, Ellis.']],
+        ['ruby', 'That\'s me at six. And that\'s Mira, pushing me into the pond.', null, null, 'happy'],
+        ['hattie', 'And you\'re smiling in the picture! Ha!', null, null, 'happy'],
+        ['ruby', 'I was smiling at the pond. It was a nice pond.', 'Sure, Ellis.', null, 'happy']],
     big5: [['narrator', 'One jar has no jam. It has a note, with the same green wax!'],
-        ['narrator', 'The ink is blurry from little round drops. Was the Friend crying?'],
-        ['note', 'Find the big wheel the wind turns. Watch out for the grey coat.', null, ''],
-        ['note', 'Be careful. Someone in Sunnyvale is lying to you.'],
+        ['narrator', 'The ink is blurry from little round drops. Was the Friend crying?', null, null, 'sad'],
+        ['note', 'Find the big wheel the wind turns. Watch out for the grey coat.', null, '', 'calm wet'],
+        ['note', 'Be careful. Someone in Sunnyvale is lying to you.', null, null, 'sad wet'],
         ['ruby', 'Grey coat... big city shoes... That\'s Grimsby!'],
         ['ruby', 'And a big wheel the wind turns? The old windmill!'],
-        ['narrator', 'But who is lying? Bram looks at his boots. The Mayor looks away.', 'Uh-oh...']],
+        ['narrator', 'But who is lying? Bram looks at his boots. The Mayor looks away.', 'Uh-oh...', null, 'sad']],
     barn52: [['narrator', 'Under the creaky board is a tiny toy bell. Two letters are carved on it: R.B.'],
         ['mayor', 'WHERE did you find that?!'],
-        ['narrator', 'The Mayor takes the bell with shaking hands. He holds it close.'],
-        ['mayor', 'I... I must go home. Good night!', 'R.B.?']],
+        ['narrator', 'The Mayor takes the bell with shaking hands. He holds it close.', null, null, 'sad'],
+        ['mayor', 'I... I must go home. Good night!', 'R.B.?', null, 'sad']],
     barn62: [['narrator', 'In the morning, a big poster is stuck on the new notice board.'],
         ['letter', 'COMING SOON: THE SUNNYVALE PARKING LOT. Room for 10,000 cars!', null, '— Grimsby Land Co.'],
         ['hattie', 'A parking lot? On top of my cows?!'],
-        ['ruby', 'Not on my watch!'],
-        ['mayor', 'We will NOT let this happen!', 'Never!']],
+        ['ruby', 'Not on my watch!', null, null, 'angry'],
+        ['mayor', 'We will NOT let this happen!', 'Never!', null, 'angry']],
     big8: [['letter', 'Dear Farmer, I will pay you TWICE as much. You could buy a castle!'],
-        ['hattie', 'A castle? We have a barn. Barns are better.'],
-        ['ruby', 'He\'s scared. You\'re fixing things too fast for him.', 'Ha!']],
+        ['hattie', 'A castle? We have a barn. Barns are better.', null, null, 'happy'],
+        ['ruby', 'He\'s scared. You\'re fixing things too fast for him.', 'Ha!', null, 'happy']],
     // Chapter 3: The Big Wheel
     farm1: [['mayor', 'Our very own field! Splendid!'],
-        ['mayor', 'The families can\'t come home to empty fields. Let\'s grow food!']],
+        ['mayor', 'The families can\'t come home to empty fields. Let\'s grow food!', null, null, 'happy']],
     farm5: mapBeat(['narrator', 'The scarecrow\'s pocket crinkles. There is paper inside!']),
-    farm31: [['poppy', 'Hello! I\'m Mae. The daisies said you were coming.'],
-        ['poppy', 'Can I smell your note? ...Mmm. Cinnamon!'],
+    farm31: [['poppy', 'Hello! I\'m Mae. The daisies said you were coming.', null, null, 'happy'],
+        ['poppy', 'Can I smell your note? ...Mmm. Cinnamon!', null, null, 'happy'],
         ['hattie', 'Mae, you have the tiniest feet in town. Were you out at night?'],
         ['poppy', 'Only to sing to the moonflowers. They open at midnight!', [
             { label: 'I believe you.', reply: [['poppy', 'Thank you! You have a kind face.']] },
-            { label: 'Hmm, really?', reply: [['poppy', 'Really! Come at midnight and I\'ll sing you a song.']] }]]],
-    farm36: [['poppy', 'Sunflowers! Do you know what they mean?'],
-        ['poppy', 'They mean "I like you a LOT." Who are they for, Ellis?'],
-        ['ruby', 'For the bees. The bees like them a lot.'],
-        ['poppy', 'Hee hee! The bees told me they\'re for Mira.', 'Ooh!']],
+            { label: 'Hmm, really?', reply: [['poppy', 'Really! Come at midnight and I\'ll sing you a song.', null, null, 'happy']] }]]],
+    farm36: [['poppy', 'Sunflowers! Do you know what they mean?', null, null, 'happy'],
+        ['poppy', 'They mean "I like you a LOT." Who are they for, Ellis?', null, null, 'happy'],
+        ['ruby', 'For the bees. The bees like them a lot.', null, null, 'happy'],
+        ['poppy', 'Hee hee! The bees told me they\'re for Mira.', 'Ooh!', null, 'happy']],
     farm44: [['ruby', 'Bram! Where were you last night? Your lamp was on at midnight.'],
         ['hattie', 'Me? I was... feeding the night chickens.'],
-        ['ruby', 'NIGHT chickens?'],
-        ['hattie', 'Very rare. Very hungry. Bye!', 'Night chickens?!']],
+        ['ruby', 'NIGHT chickens?', null, null, 'happy'],
+        ['hattie', 'Very rare. Very hungry. Bye!', 'Night chickens?!', null, 'happy']],
     farm10: [['narrator', 'The new signpost has an arrow. It says BIG CITY.'],
-        ['mayor', 'Some roads only go one way. Away.'],
-        ['mayor', 'Someone I love took that road. He never came back.'],
-        ['narrator', 'The Mayor wipes his eyes and walks off fast.', 'Oh, Mayor...']],
-    farm17: [['narrator', 'Bram counts coins into a basket. Then he counts them again.'],
-        ['hattie', 'Not enough. It\'s never enough.'],
+        ['mayor', 'Some roads only go one way. Away.', null, null, 'sad'],
+        ['mayor', 'Someone I love took that road. He never came back.', null, null, 'sad'],
+        ['narrator', 'The Mayor wipes his eyes and walks off fast.', 'Oh, Mayor...', null, 'sad']],
+    farm17: [['narrator', 'Bram counts coins into a basket. Then he counts them again.', null, null, 'sad'],
+        ['hattie', 'Not enough. It\'s never enough.', null, null, 'sad'],
         ['hattie', 'Grimsby says he\'ll pay ten times what my ranch is worth. TEN times!'],
         ['hattie', 'What would you do, partner?', [
-            { label: 'Never sell!', reply: [['hattie', 'Easy to say. They\'re not your cows going hungry.']] },
-            { label: 'I don\'t know.', reply: [['hattie', 'Me neither. That\'s the trouble.']] }]]],
+            { label: 'Never sell!', reply: [['hattie', 'Easy to say. They\'re not your cows going hungry.', null, null, 'sad']] },
+            { label: 'I don\'t know.', reply: [['hattie', 'Me neither. That\'s the trouble.']] }], null, 'sad']],
     farm18: () => [['narrator', 'A man in a grey coat comes to the berry stand. His hat hides his face.'],
-        ['narrator', 'He buys every berry. He pays with a big gold coin and walks off without a word.'],
+        ['narrator', 'He buys every berry. He pays with a big gold coin and walks off without a word.', null, null, 'calm'],
         ['narrator', 'Under the coin is a little card: R. Grimsby, Grimsby Land Co.'],
-        did('hay27') ? ['mayor', 'Reggie... You were right here. And you didn\'t even say hello.', 'Oh, Mayor...']
-            : ['mayor', 'R... R. Grimsby. R...', 'Mayor?']],
+        did('hay27') ? ['mayor', 'Reggie... You were right here. And you didn\'t even say hello.', 'Oh, Mayor...', null, 'sad']
+            : ['mayor', 'R... R. Grimsby. R...', 'Mayor?', null, 'calm']],
     farm76: [['poppy', 'Ellis asked me to bake an apple pie. A BIG one!'],
         ['poppy', 'Apple pie is Mira\'s favorite. Hee hee!'],
         ['ruby', 'Mae! That\'s a secret! A top secret pie!', 'Ha!']],
     farm28: [['mayor', 'A picnic, like the old days! But first, I must tell you something.'],
-        ['mayor', 'The night of the storm, a man in a grey coat came to my door.'],
-        ['mayor', 'He said, "I love old bells! May I see yours?" So I let him into the tower.'],
+        ['mayor', 'The night of the storm, a man in a grey coat came to my door.', null, null, 'calm'],
+        ['mayor', 'He said, "I love old bells! May I see yours?" So I let him into the tower.', null, null, 'sad'],
         ['mayor', 'He went right to the secret stairs. Only Sunnyvale folk know those stairs!'],
         ['mayor', 'Then the storm came... and the bell was gone. It\'s all my fault!', [
             { label: 'It\'s not your fault.', reply: [['mayor', 'Thank you, my friend. I will make this right.']] },
-            { label: 'Oh, Mayor!', reply: [['mayor', 'I know, I know! I was a silly old fool.'], ['mayor', 'But I will make this right.']] }]]],
-    hay1: [['mayor', 'The Hay Field is ours!'],
-        ['mayor', 'And look over there... the old windmill. The big wheel the wind turns!', 'The note!']],
-    hay9: [['hattie', 'The sheep are back! They\'re SO fluffy. I could nap on one.'],
+            { label: 'Oh, Mayor!', reply: [['mayor', 'I know, I know! I was a silly old fool.', null, null, 'sad'], ['mayor', 'But I will make this right.']] }]]],
+    hay1: [['mayor', 'The Hay Field is ours!', null, null, 'happy'],
+        ['mayor', 'And look over there... the old windmill. The big wheel the wind turns!', 'The note!', null, 'happy']],
+    hay9: [['hattie', 'The sheep are back! They\'re SO fluffy. I could nap on one.', null, null, 'happy'],
         ['narrator', 'Later, you hear Bram talking to a sheep, all alone.'],
-        ['hattie', 'If I sell the ranch, who will look after you, Woolly?'],
-        ['narrator', 'Sell the ranch?! Then Bram sees you, and runs off.', 'Bram!']],
+        ['hattie', 'If I sell the ranch, who will look after you, Woolly?', null, null, 'sad'],
+        ['narrator', 'Sell the ranch?! Then Bram sees you, and runs off.', 'Bram!', null, 'sad']],
     hay33: [['shopkeeper', 'Mayor, dear. You should tell our farmer the truth.'],
-        ['mayor', 'Not yet, Marigold. I\'m not ready.'],
+        ['mayor', 'Not yet, Marigold. I\'m not ready.', null, null, 'sad'],
         ['narrator', 'They stop talking when they see you. AGAIN.', 'What truth?!']],
     hay45: [['letter', 'Dear Mayor, do you remember the big oak by the meadow? I do. I will cut it down.'],
-        ['narrator', 'The Mayor runs to the big oak. Carved deep in the bark: R.B. + DAD.'],
-        ['mayor', 'Only one person in the whole world knows about this tree...'],
-        ['mayor', 'No. It can\'t be. It CAN\'T be!', 'Who?!']],
-    hay18: [['ruby', 'Two stalls, built in one go. Boom!'],
+        ['narrator', 'The Mayor runs to the big oak. Carved deep in the bark: R.B. + DAD.', null, null, 'sad'],
+        ['mayor', 'Only one person in the whole world knows about this tree...', null, null, 'sad'],
+        ['mayor', 'No. It can\'t be. It CAN\'T be!', 'Who?!', null, 'sad']],
+    hay18: [['ruby', 'Two stalls, built in one go. Boom!', null, null, 'happy'],
         ['hattie', 'The horses say thank you. Well, they say "neigh". Same thing!'],
-        ['ruby', 'Bram, why was a man in a grey coat counting your horses this morning?'],
-        ['hattie', 'He was... lost. Asking the way. That\'s all!', 'Hmm...']],
-    hay52: [['ruby', 'Bram. I saw you with the black car. Two nights ago.'],
-        ['hattie', 'You saw NOTHING, Ellis.'],
-        ['ruby', 'Are you selling to Grimsby? Tell me the truth!'],
-        ['hattie', 'Mind your own business!'],
-        ['narrator', 'Bram stomps off. Even the horses look shocked.', 'Uh-oh...']],
+        ['ruby', 'Bram, why was a man in a grey coat counting your horses this morning?', null, null, 'sad'],
+        ['hattie', 'He was... lost. Asking the way. That\'s all!', 'Hmm...', null, 'calm']],
+    hay52: [['ruby', 'Bram. I saw you with the black car. Two nights ago.', null, null, 'sad'],
+        ['hattie', 'You saw NOTHING, Ellis.', null, null, 'sad'],
+        ['ruby', 'Are you selling to Grimsby? Tell me the truth!', null, null, 'sad'],
+        ['hattie', 'Mind your own business!', null, null, 'sad'],
+        ['narrator', 'Bram stomps off. Even the horses look shocked.', 'Uh-oh...', null, 'sad']],
     hay63: [['poppy', 'Psst! I heard the grown-ups talking.'],
-        ['poppy', 'Grimsby gave Bram until the festival to say yes or no!'],
+        ['poppy', 'Grimsby gave Bram until the festival to say yes or no!', null, null, 'angry'],
         ['poppy', 'If Bram says yes... his ranch turns into a parking lot!', 'Oh no!']],
-    hay20: [['narrator', 'The old windmill creaks in the wind. Its sails are broken.'],
-        ['hattie', 'This is it! The big wheel the wind turns!'],
-        ['ruby', 'Let\'s fix those sails. The next note must be up there.', 'Let\'s fix it!']],
+    hay20: [['narrator', 'The old windmill creaks in the wind. Its sails are broken.', null, null, 'calm'],
+        ['hattie', 'This is it! The big wheel the wind turns!', null, null, 'happy'],
+        ['ruby', 'Let\'s fix those sails. The next note must be up there.', 'Let\'s fix it!', null, 'happy']],
     hay27: [['narrator', 'A big wind blows over the windmill. It blows the Mayor\'s hat away...'],
         ['narrator', '...and a grey letter flies out of his coat. It lands at your feet.'],
         ['letter', 'Dad, I am coming home. And I will buy every farm in Sunnyvale.', null, '— Your son, Reggie'],
         ['narrator', 'Grey paper. Just like Mr. Grimsby\'s letters...'],
-        ['mayor', 'Please... give that back. I can\'t talk about it. Not yet.', 'Grimsby is his SON?!']],
-    hay64: [['letter', 'Dear Farmer, I hear you are fixing that old windmill. STOP. Or else!'],
-        ['ruby', 'Or else WHAT? Ha! He\'s worried.'],
-        ['mayor', 'That means we are close. Keep going!', 'Keep going!']],
+        ['mayor', 'Please... give that back. I can\'t talk about it. Not yet.', 'Grimsby is his SON?!', null, 'sad']],
+    hay64: [['letter', 'Dear Farmer, I hear you are fixing that old windmill. STOP. Or else!', null, null, 'angry burnt'],
+        ['ruby', 'Or else WHAT? Ha! He\'s worried.', null, null, 'happy'],
+        ['mayor', 'That means we are close. Keep going!', 'Keep going!', null, 'happy']],
     hay72: [['narrator', 'That night, from the windmill, you can see the whole valley.'],
         ['narrator', 'A little gold light hurries down the road into town...'],
         ['narrator', '...and a long black car follows it, with its lights off.'],
-        ['narrator', 'Behind the wheel, a pair of goggles shines in the moonlight.'],
-        ['ruby', 'That car is following our Friend! We have to hurry!', 'Hurry!']],
-    hay6: [['narrator', 'The sails turn round and round. Whoosh!'],
+        ['narrator', 'Behind the wheel, a pair of goggles shines in the moonlight.', null, null, 'angry'],
+        ['ruby', 'That car is following our Friend! We have to hurry!', 'Hurry!', null, 'sad']],
+    hay6: [['narrator', 'The sails turn round and round. Whoosh!', null, null, 'happy'],
         ['narrator', 'A note floats down from the top. It is torn and crumpled.'],
-        ['note', 'The one who fishes knows the old Bell Keeper story. Ask her. Quietly!', null, ''],
-        ['note', 'Hurry. He is right behind...', null, ''],
-        ['narrator', 'The words end in a wobbly scribble. Is our Friend safe?'],
+        ['note', 'The one who fishes knows the old Bell Keeper story. Ask her. Quietly!', null, '', 'calm torn'],
+        ['note', 'Hurry. He is right behind...', null, '', 'sad torn'],
+        ['narrator', 'The words end in a wobbly scribble. Is our Friend safe?', null, null, 'sad'],
         ['mayor', 'The one who fishes... that\'s Mira! Is Mira in on this?', 'Let\'s ask Mira!']],
     // Chapter 4: Fog Over Town
     fert1: [['poppy', 'Leaves and mud! This is where good gardens begin.']],
     fert10: mapBeat(['narrator', 'Under the last big leaf pile, something crinkles...']),
     fert35: () => (did('hay27')
-        ? [['poppy', 'Is it true? Is Mr. Grimsby the Mayor\'s son?'],
-            ['poppy', 'Everyone is talking about it. Even the ducks!'],
-            ['hattie', 'Hush, Mae. Let the Mayor tell it when he\'s ready.', 'Poor Mayor...']]
+        ? [['poppy', 'Is it true? Is Mr. Grimsby the Mayor\'s son?', null, null, 'calm'],
+            ['poppy', 'Everyone is talking about it. Even the ducks!', null, null, 'calm'],
+            ['hattie', 'Hush, Mae. Let the Mayor tell it when he\'s ready.', 'Poor Mayor...', null, 'sad']]
         : [['poppy', 'Why is the Mayor so sad lately?'],
-            ['poppy', 'He sits by his window all day. He holds a tiny toy bell.'],
-            ['hattie', 'Some secrets are heavy, Mae.', 'Hmm...']]),
-    town1: [['mayor', 'The fog is lifting! I can see my town again!'],
+            ['poppy', 'He sits by his window all day. He holds a tiny toy bell.', null, null, 'sad'],
+            ['hattie', 'Some secrets are heavy, Mae.', 'Hmm...', null, 'sad']]),
+    town1: [['mayor', 'The fog is lifting! I can see my town again!', null, null, 'happy'],
         ['narrator', 'The whole town is in the square. They all look at the Mayor.'],
-        ['mayor', 'It\'s true. Mr. Grimsby is my son. His real name is Reggie Bramble.'],
+        ['mayor', 'It\'s true. Mr. Grimsby is my son. His real name is Reggie Bramble.', null, null, 'sad'],
         ['mayor', 'Twenty years ago, my wife June got very sick, and she died.'],
         ['mayor', 'The bell called everyone home... but not June. It made me so sad.'],
-        ['mayor', 'Then Reggie rang it for her. I shouted, "You will never be anything!"'],
+        ['mayor', 'Then Reggie rang it for her. I shouted, "You will never be anything!"', null, null, 'sad'],
         ['mayor', 'He left that night. He never came back... until the storm.'],
         ['shopkeeper', 'Oh, Mayor. You poor dear.'],
         ['narrator', 'Up in the tower, the bell spot is empty. Big city shoe prints stop at a broken stair.'],
-        ['ruby', 'He tried to climb up for the bell. But nobody can get past those stairs.'],
+        ['ruby', 'He tried to climb up for the bell. But nobody can get past those stairs.', null, null, 'calm'],
         ['mayor', 'Then we will fix my Town Hall. Every last stair. Will you help me?', [
             { label: 'Of course!', reply: [['mayor', 'Thank you, my friend. Splendid. Simply splendid.']] },
-            { label: 'We\'ll bring Reggie home.', reply: [['mayor', 'Home... Oh, I hope so. I really do.']] }]]],
-    town2: [['ruby', 'My workshop! I can build anything now!'],
+            { label: 'We\'ll bring Reggie home.', reply: [['mayor', 'Home... Oh, I hope so. I really do.', null, null, 'sad']] }], null, 'calm']],
+    town2: [['ruby', 'My workshop! I can build anything now!', null, null, 'happy'],
         ['hattie', 'Ellis... why is the bell\'s old rope in your shed?'],
-        ['ruby', 'Don\'t look at me like that! I found it in the river after the storm.'],
+        ['ruby', 'Don\'t look at me like that! I found it in the river after the storm.', null, null, 'calm'],
         ['ruby', 'I\'m fixing it. For when we find the bell!', [
             { label: 'I believe you.', reply: [['ruby', 'Thanks, boss. That means a lot.']] },
-            { label: 'Hmm...', reply: [['ruby', 'Hmm yourself! I\'m a fixer, not a hider.']] }]],
+            { label: 'Hmm...', reply: [['ruby', 'Hmm yourself! I\'m a fixer, not a hider.', null, null, 'happy']] }]],
         ['narrator', 'On his bench sits a little wooden heart. One letter is carved on it: M.', 'M?']],
-    town3: [['hattie', 'Home sweet home! My ranch looks better than ever.'],
+    town3: [['hattie', 'Home sweet home! My ranch looks better than ever.', null, null, 'happy'],
         ['hattie', 'Partner... everyone... I have to tell you something.'],
-        ['hattie', 'The note said someone was lying. The Mayor wasn\'t the only one.'],
-        ['hattie', 'I almost sold the ranch to Grimsby. I was so scared. I had no money for feed.'],
-        ['narrator', 'Bram pulls out the fat envelope. Inside is a paper that says SOLD. It just needs his name.'],
+        ['hattie', 'The note said someone was lying. The Mayor wasn\'t the only one.', null, null, 'sad'],
+        ['hattie', 'I almost sold the ranch to Grimsby. I was so scared. I had no money for feed.', null, null, 'sad'],
+        ['narrator', 'Bram pulls out the fat envelope. Inside is a paper that says SOLD. It just needs his name.', null, null, 'sad'],
         ['hattie', 'But look at my ranch now. You all fixed it. How could I sell it?', [
-            { label: 'Tear it up!', reply: [['narrator', 'RIIIP! Bram tears the paper into a hundred pieces.']] },
-            { label: 'We forgive you.', reply: [['hattie', 'You... you do? Then here goes!'], ['narrator', 'RIIIP! Bram tears the paper into a hundred pieces.']] }]],
-        ['ruby', 'Sorry I yelled at you, Bram. THAT\'s the Bram I know!'],
-        ['hattie', 'Sunnyvale is my family. And family is NOT for sale!', 'Yee-haw!']],
-    fert4: [['poppy', 'Pee-yew! It smells SO strong.'], ['poppy', 'But the plants love it. Yum, yum!']],
+            { label: 'Tear it up!', reply: [['narrator', 'RIIIP! Bram tears the paper into a hundred pieces.', null, null, 'happy']] },
+            { label: 'We forgive you.', reply: [['hattie', 'You... you do? Then here goes!', null, null, 'happy'], ['narrator', 'RIIIP! Bram tears the paper into a hundred pieces.', null, null, 'happy']] }]],
+        ['ruby', 'Sorry I yelled at you, Bram. THAT\'s the Bram I know!', null, null, 'happy'],
+        ['hattie', 'Sunnyvale is my family. And family is NOT for sale!', 'Yee-haw!', null, 'happy']],
+    fert4: [['poppy', 'Pee-yew! It smells SO strong.', null, null, 'happy'], ['poppy', 'But the plants love it. Yum, yum!']],
     fert57: () => (did('town3')
-        ? [['hattie', 'I feel lighter than a feather since I told the truth.'],
-            ['ruby', 'Lighter? You ate six buns this morning.'],
-            ['hattie', 'Lighter in my HEART, Ellis. Ha!', 'Ha!']]
-        : [['hattie', 'Grimsby\'s envelope is still in my pocket. It feels so heavy.'],
-            ['hattie', 'Help me fix up my ranch, partner. Maybe then I\'ll know what to do.', 'We will!']]),
+        ? [['hattie', 'I feel lighter than a feather since I told the truth.', null, null, 'happy'],
+            ['ruby', 'Lighter? You ate six buns this morning.', null, null, 'happy'],
+            ['hattie', 'Lighter in my HEART, Ellis. Ha!', 'Ha!', null, 'happy']]
+        : [['hattie', 'Grimsby\'s envelope is still in my pocket. It feels so heavy.', null, null, 'sad'],
+            ['hattie', 'Help me fix up my ranch, partner. Maybe then I\'ll know what to do.', 'We will!', null, 'calm']]),
     fert64: () => (did('hay27')
         ? [['shopkeeper', 'I remember Reggie when he was little, dear.'],
             ['shopkeeper', 'Every night, his dad lifted him up to ring the Golden Bell.'],
             ['shopkeeper', 'He loved that bell more than anyone in town.'],
-            ['shopkeeper', 'And his mom, June, sang to it. She was my best friend.'],
-            ['narrator', 'Marigold looks up at the tower. Her eyes are wet.', 'Poor Reggie...']]
+            ['shopkeeper', 'And his mom, June, sang to it. She was my best friend.', null, null, 'sad'],
+            ['narrator', 'Marigold looks up at the tower. Her eyes are wet.', 'Poor Reggie...', null, 'sad']]
         : [['shopkeeper', 'Our compost goes to every garden in town now, dear.'],
-            ['shopkeeper', 'Sunnyvale is coming back to life. Little by little.', 'Yay!']]),
-    fert21: [['hattie', 'It\'s so dark in here!'], ['ruby', 'Scared of the dark, cowboy?'], ['hattie', 'Me? Never! ...Hold my hand, though.']],
-    aqua1: [['finn', 'Ahoy! Mira\'s the name. Fish are my game.'],
-        ['finn', 'And Ellis, I can see you hiding behind that tree.'],
-        ['ruby', 'I\'m not hiding! I\'m... checking the tree. For bugs.'],
+            ['shopkeeper', 'Sunnyvale is coming back to life. Little by little.', 'Yay!', null, 'happy']]),
+    fert21: [['hattie', 'It\'s so dark in here!', null, null, 'calm'], ['ruby', 'Scared of the dark, cowboy?', null, null, 'happy'], ['hattie', 'Me? Never! ...Hold my hand, though.', null, null, 'happy']],
+    aqua1: [['finn', 'Ahoy! Mira\'s the name. Fish are my game.', null, null, 'happy'],
+        ['finn', 'And Ellis, I can see you hiding behind that tree.', null, null, 'happy'],
+        ['ruby', 'I\'m not hiding! I\'m... checking the tree. For bugs.', null, null, 'happy'],
         ['finn', 'A night lantern? Sure, I fish at night. But my lantern is big and green.'],
-        ['finn', 'A little gold one? Not mine, friend.'],
-        ['finn', 'Help me fix my pond, and I\'ll tell you the Bell Keeper story.', 'Deal!']],
+        ['finn', 'A little gold one? Not mine, friend.', null, null, 'calm'],
+        ['finn', 'Help me fix my pond, and I\'ll tell you the Bell Keeper story.', 'Deal!', null, 'calm']],
     aqua8: mapBeat(['narrator', 'Inside the old tyre is a bottle. Inside the bottle is paper!']),
     aqua3: [['finn', 'Here is the story my grandpa told me.'],
         ['finn', 'Long ago, the town picked a secret Bell Keeper.'],
-        ['finn', 'In bad times, the Keeper hides the bell. Nobody knows who it is. Not even the Mayor!'],
+        ['finn', 'In bad times, the Keeper hides the bell. Nobody knows who it is. Not even the Mayor!', null, null, 'calm'],
         ['finn', 'The last Keeper Grandpa knew was a lady with bright red hair.'],
-        ['narrator', 'A secret Keeper... could that be our Friend?', 'Hmm!']],
+        ['narrator', 'A secret Keeper... could that be our Friend?', 'Hmm!', null, 'calm']],
     fert74: [['poppy', 'A toadstool ring! Make a wish inside it!'],
-        ['ruby', 'Okay. I wish for... a new hammer.'],
-        ['poppy', 'No you don\'t! You wished for Mira. I can tell!'],
-        ['ruby', 'A new HAMMER, Mae!', 'Hee hee!']],
-    fert81: [['narrator', 'At the midnight picnic, Ellis sits next to Mira. Very close.'],
+        ['ruby', 'Okay. I wish for... a new hammer.', null, null, 'happy'],
+        ['poppy', 'No you don\'t! You wished for Mira. I can tell!', null, null, 'happy'],
+        ['ruby', 'A new HAMMER, Mae!', 'Hee hee!', null, 'happy']],
+    fert81: [['narrator', 'At the midnight picnic, Ellis sits next to Mira. Very close.', null, null, 'happy'],
         ['narrator', 'Slowly, he reaches for her hand...'],
-        ['narrator', '...and a big frog jumps into his lap! RIBBIT!'],
-        ['finn', 'Ha! Even the frogs like you, Ellis.'],
-        ['ruby', 'Silly frog. I mean... nice frog.', 'So close!']],
-    fert5: [['poppy', 'Fairy lights! So pretty!'],
+        ['narrator', '...and a big frog jumps into his lap! RIBBIT!', null, null, 'happy'],
+        ['finn', 'Ha! Even the frogs like you, Ellis.', null, null, 'happy'],
+        ['ruby', 'Silly frog. I mean... nice frog.', 'So close!', null, 'happy']],
+    fert5: [['poppy', 'Fairy lights! So pretty!', null, null, 'happy'],
         ['narrator', 'The lights shine on a note, tucked in a mossy log.'],
-        ['narrator', 'Its edges are black. It is half burnt!'],
-        ['note', 'You are so close. Fix the town and climb the tower. Bring the silver key.', null, ''],
-        ['note', 'He knows my...', null, ''],
-        ['poppy', 'Oh, poor Friend! Smoke... and cinnamon again. Where have I smelled that?', 'Hmm!']],
-    aqua36: [['finn', 'You tie knots like a cat, Ellis.'],
+        ['narrator', 'Its edges are black. It is half burnt!', null, null, 'sad'],
+        ['note', 'You are so close. Fix the town and climb the tower. Bring the silver key.', null, '', 'calm burnt'],
+        ['note', 'He knows my...', null, '', 'sad burnt'],
+        ['poppy', 'Oh, poor Friend! Smoke... and cinnamon again. Where have I smelled that?', 'Hmm!', null, 'sad']],
+    aqua36: [['finn', 'You tie knots like a cat, Ellis.', null, null, 'happy'],
         ['ruby', 'And you fish like a... like a really good fisher.'],
-        ['finn', '...Wait. Was that nice? Are you being NICE to me?'],
-        ['ruby', 'NO. Pass me the hammer.', 'Ha!']],
-    town4: [['finn', 'My shop is open! Fresh fish for everyone.'],
+        ['finn', '...Wait. Was that nice? Are you being NICE to me?', null, null, 'happy'],
+        ['ruby', 'NO. Pass me the hammer.', 'Ha!', null, 'happy']],
+    town4: [['finn', 'My shop is open! Fresh fish for everyone.', null, null, 'happy'],
         ['finn', 'And yes, I saw the grey coat man the night of the storm.'],
-        ['finn', 'He ran past my dock with a big empty sack. Mad as a wet cat.'],
-        ['ruby', 'Empty! So he never got the bell!'],
-        ['narrator', 'Over the door hangs a new sign: MIRA\'S FISH. It has a little heart on it.'],
-        ['finn', 'Who made this? ...Ellis?'],
-        ['ruby', 'The heart was an accident. My chisel slipped.', 'Sure it did!']],
+        ['finn', 'He ran past my dock with a big empty sack. Mad as a wet cat.', null, null, 'calm'],
+        ['ruby', 'Empty! So he never got the bell!', null, null, 'happy'],
+        ['narrator', 'Over the door hangs a new sign: MIRA\'S FISH. It has a little heart on it.', null, null, 'happy'],
+        ['finn', 'Who made this? ...Ellis?', null, null, 'happy'],
+        ['ruby', 'The heart was an accident. My chisel slipped.', 'Sure it did!', null, 'happy']],
     aqua4: () => (did('hay27')
         ? [['finn', 'Reggie Bramble... I knew him when I was little.'],
             ['finn', 'He was the big kid who taught me to fish. He was kind.'],
-            ['finn', 'What happened to him in the big city?', 'I wonder...']]
-        : [['finn', 'Look at them go! Little gold fish, home again.'],
+            ['finn', 'What happened to him in the big city?', 'I wonder...', null, 'sad']]
+        : [['finn', 'Look at them go! Little gold fish, home again.', null, null, 'happy'],
             ['finn', 'Just like the families will be, when that bell rings.', 'Soon!']]),
-    aqua52: [['narrator', 'By the new duck house, Ellis is talking to a duck.'],
-        ['ruby', 'Mira, will you... no. Mira, I really... no!'],
-        ['narrator', 'The duck just looks at him.'],
-        ['ruby', 'You\'re right. Words are hard.', 'Quack!']],
-    aqua63: [['narrator', 'Ellis hides a note in a little candle boat.'],
-        ['note', 'To M. Will you dance with me at the festival?', null, '— E.'],
-        ['narrator', 'But the wind blows the boat the wrong way... right to Mae!', 'Oh no!']],
-    aqua20: [['poppy', 'Everyone! Ellis wrote a love note! To M!'],
-        ['poppy', 'M is for... MARIGOLD! Ellis loves Marigold!'],
-        ['shopkeeper', 'Me?! Oh my. Hee hee... oh dear.'],
-        ['narrator', 'Mira drops her lantern. It goes out. Fizz.'],
-        ['finn', 'Marigold. Of course. Great. That\'s just GREAT.'],
+    aqua52: [['narrator', 'By the new duck house, Ellis is talking to a duck.', null, null, 'happy'],
+        ['ruby', 'Mira, will you... no. Mira, I really... no!', null, null, 'happy'],
+        ['narrator', 'The duck just looks at him.', null, null, 'happy'],
+        ['ruby', 'You\'re right. Words are hard.', 'Quack!', null, 'happy']],
+    aqua63: [['narrator', 'Ellis hides a note in a little candle boat.', null, null, 'happy'],
+        ['note', 'To M. Will you dance with me at the festival?', null, '— E.', 'happy open'],
+        ['narrator', 'But the wind blows the boat the wrong way... right to Mae!', 'Oh no!', null, 'sad']],
+    aqua20: [['poppy', 'Everyone! Ellis wrote a love note! To M!', null, null, 'happy'],
+        ['poppy', 'M is for... MARIGOLD! Ellis loves Marigold!', null, null, 'sad'],
+        ['shopkeeper', 'Me?! Oh my. Hee hee... oh dear.', null, null, 'happy'],
+        ['narrator', 'Mira drops her lantern. It goes out. Fizz.', null, null, 'sad'],
+        ['finn', 'Marigold. Of course. Great. That\'s just GREAT.', null, null, 'sad'],
         ['narrator', 'Mira walks off into the dark.', [
-            { label: 'Go after her, Ellis!', reply: [['ruby', 'I can\'t. She won\'t want to see me now.']] },
-            { label: 'Mae, are you sure?', reply: [['poppy', 'M is for Marigold! ...Right?']] }]]],
-    aqua66: [['ruby', 'Mira! Wait! It\'s not what you think!'],
-        ['finn', 'I don\'t want to hear it, Ellis.'],
-        ['narrator', 'She slams the boathouse door. BANG! It falls right off.', 'Poor Ellis...']],
-    aqua70: [['poppy', 'We fixed the door Mira slammed. But Mira is still so sad.'],
+            { label: 'Go after her, Ellis!', reply: [['ruby', 'I can\'t. She won\'t want to see me now.', null, null, 'sad']] },
+            { label: 'Mae, are you sure?', reply: [['poppy', 'M is for Marigold! ...Right?', null, null, 'calm']] }]]],
+    aqua66: [['ruby', 'Mira! Wait! It\'s not what you think!', null, null, 'sad'],
+        ['finn', 'I don\'t want to hear it, Ellis.', null, null, 'sad'],
+        ['narrator', 'She slams the boathouse door. BANG! It falls right off.', 'Poor Ellis...', null, 'sad']],
+    aqua70: [['poppy', 'We fixed the door Mira slammed. But Mira is still so sad.', null, null, 'sad'],
         ['poppy', 'Did I do something wrong?', [
             { label: 'Maybe M isn\'t Marigold.', reply: [['poppy', 'Not Marigold? Then who...? Hmm!']] },
             { label: 'Let\'s find out!', reply: [['poppy', 'Yes! I\'ll be a detective, like you!']] }]]],
-    aqua74: [['finn', 'Marigold. Of course he likes Marigold. Everyone likes Marigold.'],
-        ['finn', 'She bakes buns. I smell like fish.'],
+    aqua74: [['finn', 'Marigold. Of course he likes Marigold. Everyone likes Marigold.', null, null, 'sad'],
+        ['finn', 'She bakes buns. I smell like fish.', null, null, 'sad'],
         ['narrator', 'A tear drops into the water. A little fish swims up to look.', [
-            { label: 'He likes YOU.', reply: [['finn', 'Ha. Nice try, friend.']] },
-            { label: 'Fish smell nice!', reply: [['finn', 'Ha! You\'re a bad liar. But thanks.']] }]]],
+            { label: 'He likes YOU.', reply: [['finn', 'Ha. Nice try, friend.', null, null, 'calm']] },
+            { label: 'Fish smell nice!', reply: [['finn', 'Ha! You\'re a bad liar. But thanks.', null, null, 'happy']] }]]],
     aqua76: [['narrator', 'Up on the boathouse roof, Mae finds a pile of crumpled notes.'],
-        ['poppy', 'They\'re from Ellis! "Dear Mira..." "Dear Mira..." "Dear Mira..."'],
+        ['poppy', 'They\'re from Ellis! "Dear Mira..." "Dear Mira..." "Dear Mira..."', null, null, 'happy'],
         ['poppy', 'M is for MIRA! Not Marigold! Oh no, what did I do?!'],
         ['narrator', 'Mae runs all the way to Mira\'s door.'],
-        ['poppy', 'Mira! I\'m SO sorry! The note was for YOU! Ellis likes YOU!'],
-        ['finn', '...Me? Then why didn\'t that big silly just SAY so?!', 'Ha!']],
-    aqua78: [['narrator', 'Ellis builds a little sailboat. Then he paints a name on the side.'],
-        ['poppy', 'Ooh! What does it say? Let me see!'],
-        ['ruby', 'Not yet, Mae! It\'s a surprise.', 'Ooh!']],
-    aqua80: [['narrator', 'The sailboat slides into the water. Its name is painted in big letters: MIRA.'],
-        ['ruby', 'Mira. The note was for you. It was always for you.'],
+        ['poppy', 'Mira! I\'m SO sorry! The note was for YOU! Ellis likes YOU!', null, null, 'happy'],
+        ['finn', '...Me? Then why didn\'t that big silly just SAY so?!', 'Ha!', null, 'happy']],
+    aqua78: [['narrator', 'Ellis builds a little sailboat. Then he paints a name on the side.', null, null, 'happy'],
+        ['poppy', 'Ooh! What does it say? Let me see!', null, null, 'happy'],
+        ['ruby', 'Not yet, Mae! It\'s a surprise.', 'Ooh!', null, 'happy']],
+    aqua80: [['narrator', 'The sailboat slides into the water. Its name is painted in big letters: MIRA.', null, null, 'happy'],
+        ['ruby', 'Mira. The note was for you. It was always for you.', null, null, 'happy'],
         ['ruby', 'Will you dance with me at the festival?'],
         ['finn', 'You big silly. ...Yes. YES, I will!'],
-        ['hattie', 'FINALLY! Yee-haw!', 'Aww!']],
-    aqua5: [['finn', 'Row, row, row! The water is clear again.'],
+        ['hattie', 'FINALLY! Yee-haw!', 'Aww!', null, 'happy']],
+    aqua5: [['finn', 'Row, row, row! The water is clear again.', null, null, 'happy'],
         ['finn', 'Look, a little gold lantern, stuck in the reeds.'],
         ['ruby', 'The Friend\'s lantern! They were here. Where do people even buy those?', 'Hmm...']],
     // Chapter 5: The Golden Bell
-    flower1: [['poppy', 'My garden! It looks sad now... but not for long!']],
+    flower1: [['poppy', 'My garden! It looks sad now... but not for long!', null, null, 'happy']],
     flower3: () => (did('hay27')
         ? [['mayor', 'Tulips! They were Reggie\'s favorite flower when he was little.'],
-            ['mayor', 'He picked them every spring, and got mud all over the house.'],
-            ['mayor', 'I would give anything to see that mud again.', 'Oh, Mayor...']]
+            ['mayor', 'He picked them every spring, and got mud all over the house.', null, null, 'happy'],
+            ['mayor', 'I would give anything to see that mud again.', 'Oh, Mayor...', null, 'sad']]
         : [['mayor', 'Tulips! Just for me? How splendid!'],
-            ['mayor', 'Someone I love liked tulips too. A long time ago.', 'Who?']]),
+            ['mayor', 'Someone I love liked tulips too. A long time ago.', 'Who?', null, 'sad']]),
     flower31: () => (did('hay27')
-        ? [did('town3') ? ['hattie', 'Mayor, I know a thing or two about saying sorry. Write to Reggie. Today.']
+        ? [did('town3') ? ['hattie', 'Mayor, I know a thing or two about saying sorry. Write to Reggie. Today.', null, null, 'calm']
                 : ['shopkeeper', 'Mayor, dear. It\'s time. Write to Reggie today.'],
             ['narrator', 'So the Mayor writes a short letter, and you mail it for him.'],
-            ['note', 'Dear Reggie, I was wrong. I am so sorry. Please come home.', null, '— Dad'],
-            ['mayor', 'Will he even read it?', 'I hope so.']]
+            ['note', 'Dear Reggie, I was wrong. I am so sorry. Please come home.', null, '— Dad', 'sad wet'],
+            ['mayor', 'Will he even read it?', 'I hope so.', null, 'sad']]
         : [['mayor', 'Nice and neat! The festival is getting closer every day.']]),
-    town5: [['poppy', 'My shop smells like spring again!'],
-        ['poppy', 'And look, my boots have little flowers on the bottom. No flour!'],
-        ['hattie', 'So those small floury boots weren\'t yours. Sorry, Mae!', 'Sorry, Mae!']],
+    town5: [['poppy', 'My shop smells like spring again!', null, null, 'happy'],
+        ['poppy', 'And look, my boots have little flowers on the bottom. No flour!', null, null, 'happy'],
+        ['hattie', 'So those small floury boots weren\'t yours. Sorry, Mae!', 'Sorry, Mae!', null, 'calm']],
     town6: () => {
         const right = story.guess === 'marigold';
         if (right && !story.guessPaid) { story.guessPaid = true; grantReward({ gems: 25 }, '🔍 Mystery solved:'); }
         return [['narrator', 'You climb the brand new stairs, all the way up the tower.'],
             ['narrator', 'At the top is a tiny door with a bell carved on it. You try the silver key... Click!'],
-            ['narrator', 'Inside, wrapped in a warm blanket, is the Golden Bell!'],
-            ['shopkeeper', 'You found it! I knew you would.'],
+            ['narrator', 'Inside, wrapped in a warm blanket, is the Golden Bell!', null, null, 'happy'],
+            ['shopkeeper', 'You found it! I knew you would.', null, null, 'happy'],
             ['mayor', 'Marigold?! YOU are the Friend?'],
             ['shopkeeper', 'Yes. And the Bell Keeper, like my grandma before me.'],
-            ['finn', 'The red-haired Keeper in Grandpa\'s story... was your grandma!'],
+            ['finn', 'The red-haired Keeper in Grandpa\'s story... was your grandma!', null, null, 'happy'],
             ['shopkeeper', 'The night of the storm, Grimsby came to take the bell.'],
             ['shopkeeper', 'So I hid it up here. But I dropped my key in the hen house as I ran!'],
             ['shopkeeper', 'He watched my shop day and night. So I wrote to the one person he didn\'t know: you.'],
             ['shopkeeper', 'Once he came in! I had to hide my note in the oven.'],
-            ['poppy', 'The cinnamon! The notes smelled like your buns!'],
-            ['ruby', 'And you knew the key was silver before anyone told you!'],
-            ['shopkeeper', 'Hee hee. I did slip a little, didn\'t I?'],
-            right ? ['ruby', 'And you guessed it was Marigold! Sharp as a nail, boss. Here\'s 💎25.'] : ['ruby', 'Bet you didn\'t see that coming, boss!'],
+            ['poppy', 'The cinnamon! The notes smelled like your buns!', null, null, 'happy'],
+            ['ruby', 'And you knew the key was silver before anyone told you!', null, null, 'happy'],
+            ['shopkeeper', 'Hee hee. I did slip a little, didn\'t I?', null, null, 'happy'],
+            right ? ['ruby', 'And you guessed it was Marigold! Sharp as a nail, boss. Here\'s 💎25.'] : ['ruby', 'Bet you didn\'t see that coming, boss!', null, null, 'happy'],
             ...(did('hay27') ? [['shopkeeper', 'And Mayor, dear... I wrote to Reggie, too. I told him the bell is safe.']] : []),
             ['shopkeeper', 'Now, let\'s hang this bell up, ready for the festival!', 'Hang it up!']];
     },
-    flower13: () => [['poppy', 'Poor roses. Don\'t worry, we\'ll make you happy again.'],
+    flower13: () => [['poppy', 'Poor roses. Don\'t worry, we\'ll make you happy again.', null, null, 'happy'],
         ...(did('town6') ? [['mayor', 'The bell is back in the tower. It will ring at the festival.'],
-            ['mayor', 'But will my son be there to hear it?', 'I hope so.']] : [])],
+            ['mayor', 'But will my son be there to hear it?', 'I hope so.', null, 'sad']] : [])],
     flower4: () => (did('aqua80')
-        ? [['ruby', 'This arch is the prettiest spot in town.'],
+        ? [['ruby', 'This arch is the prettiest spot in town.', null, null, 'happy'],
             ['ruby', 'Mira and I will dance right here, at the festival. I can\'t wait!', 'Aww!']]
-        : [['ruby', 'This arch is the prettiest spot in town.'],
+        : [['ruby', 'This arch is the prettiest spot in town.', null, null, 'happy'],
             ['ruby', 'I want to ask Mira to dance. Right here. At the festival.'],
             ['ruby', 'If she even looks at me. Wish me luck, boss.', [
-                { label: 'Good luck!', reply: [['ruby', 'Thanks. My knees are shaking like jelly.']] },
-                { label: 'Just tell her!', reply: [['ruby', 'Easy for you to say! ...Okay. Okay, I will.']] }]]]),
+                { label: 'Good luck!', reply: [['ruby', 'Thanks. My knees are shaking like jelly.', null, null, 'happy']] },
+                { label: 'Just tell her!', reply: [['ruby', 'Easy for you to say! ...Okay. Okay, I will.', null, null, 'happy']] }], null, 'calm']]),
     flower49: () => (did('hay27')
-        ? [['letter', did('town6') ? 'Dad, I got your letter. And Marigold says the Golden Bell is back.' : 'Dad, I got your letter. I read it ten times.', null, '— Reggie'],
-            ['letter', 'You used to lift me up to ring the bell. Do you remember? ...I do.', null, '— Reggie'],
-            ['mayor', 'He remembers. My boy remembers!', 'Aww...']]
+        ? [['letter', did('town6') ? 'Dad, I got your letter. And Marigold says the Golden Bell is back.' : 'Dad, I got your letter. I read it ten times.', null, '— Reggie', 'happy wet'],
+            ['letter', 'You used to lift me up to ring the bell. Do you remember? ...I do.', null, '— Reggie', 'happy wet'],
+            ['mayor', 'He remembers. My boy remembers!', 'Aww...', null, 'happy']]
         : [['mayor', 'These roses climb all the way up! Splendid!']]),
     flower60: () => (did('aqua80')
         ? [['poppy', 'A love seat! For Ellis and Mira, at the festival. Hee hee!'],
             ['ruby', 'Mae... thank you. Really.', 'Aww!']]
         : [['poppy', 'A love seat! For two people who like each other... but are too silly to say so.'],
-            ['ruby', 'Mae! That is not a secret at all.', 'Hee hee!']]),
+            ['ruby', 'Mae! That is not a secret at all.', 'Hee hee!', null, 'happy']]),
     flower21: () => (did('aqua80')
         ? [['narrator', 'Rose petals fall like pink snow. Ellis and Mira practise their dance.'],
-            ['finn', 'Ow! That was my foot, Ellis.'],
-            ['ruby', 'Sorry! I\'m nervous. You look so pretty.'],
-            ['finn', '...You big silly.', 'Aww!']]
-        : [['narrator', 'Rose petals fall like pink snow. Ellis looks at Mira.'],
-            ['narrator', 'Mira looks away. Ellis looks at his boots.', 'So close!']]),
+            ['finn', 'Ow! That was my foot, Ellis.', null, null, 'happy'],
+            ['ruby', 'Sorry! I\'m nervous. You look so pretty.', null, null, 'happy'],
+            ['finn', '...You big silly.', 'Aww!', null, 'happy']]
+        : [['narrator', 'Rose petals fall like pink snow. Ellis looks at Mira.', null, null, 'happy'],
+            ['narrator', 'Mira looks away. Ellis looks at his boots.', 'So close!', null, 'happy']]),
     flower22: () => [['poppy', 'Careful! Broken glass everywhere.'],
-        ['ruby', 'Leave it to me. I\'ll make it shine.'],
-        ...(did('aqua80') ? [['hattie', 'Ellis has been smiling all day. He can\'t stop!'],
-            ['ruby', 'I\'m not smiling. The sun is in my eyes.', 'Ha!']] : [])],
+        ['ruby', 'Leave it to me. I\'ll make it shine.', null, null, 'calm'],
+        ...(did('aqua80') ? [['hattie', 'Ellis has been smiling all day. He can\'t stop!', null, null, 'happy'],
+            ['ruby', 'I\'m not smiling. The sun is in my eyes.', 'Ha!', null, 'happy']] : [])],
     flower70: () => [['letter', 'I will be at the festival. With my papers to buy the valley.'],
-        ...(did('hay27') ? [['mayor', 'He signed it Grimsby again. Not Reggie.'],
-            ['mayor', 'Is he coming to buy our town... or to come home?', 'We\'ll see...']]
-            : [['mayor', 'We will see about that!', 'Never!']])],
+        ...(did('hay27') ? [['mayor', 'He signed it Grimsby again. Not Reggie.', null, null, 'sad'],
+            ['mayor', 'Is he coming to buy our town... or to come home?', 'We\'ll see...', null, 'sad']]
+            : [['mayor', 'We will see about that!', 'Never!', null, 'angry']])],
     flower5: [['poppy', 'It\'s perfect! The festival will be the prettiest ever.'], ['mayor', 'Splendid! Simply splendid!']],
     town7: () => [['narrator', 'Festival Day. The whole valley comes to the square...'],
         ['narrator', 'A black car stops at the gate. A man in a grey coat gets out, holding a big pile of papers.'],
-        ['mayor', 'Reggie...'],
+        ['mayor', 'Reggie...', null, null, 'sad'],
         ['narrator', 'Then... DING! DONG! The Golden Bell rings out over the hills!'],
-        ['narrator', 'Reggie stops. He looks up at the tower. The papers fall out of his hands.'],
-        ['stranger', 'I remember... You lifted me up to ring it. Every night.', null, '— Reggie'],
-        ['stranger', 'And Mom sang. Ding, dong, the day is done...', null, '— Reggie'],
-        ['mayor', '...Come home, come home, everyone. I never forgot her. Not one day.'],
+        ['narrator', 'Reggie stops. He looks up at the tower. The papers fall out of his hands.', null, null, 'calm'],
+        ['stranger', 'I remember... You lifted me up to ring it. Every night.', null, '— Reggie', 'sad'],
+        ['stranger', 'And Mom sang. Ding, dong, the day is done...', null, '— Reggie', 'sad'],
+        ['mayor', '...Come home, come home, everyone. I never forgot her. Not one day.', null, null, 'sad'],
         ['mayor', 'I was wrong, son. You were always somebody. You were MY somebody.'],
-        ['stranger', 'I don\'t want to buy the town, Dad. I want to come home.', null, '— Reggie'],
+        ['stranger', 'I don\'t want to buy the town, Dad. I want to come home.', null, '— Reggie', 'sad'],
         ['narrator', 'The black car opens. Out steps Mr. Crane, Reggie\'s boss!'],
         ['crane', 'Sign the papers, Reggie. You work for ME.'],
-        ['stranger', 'Not anymore, Mr. Crane. I quit.', null, '— Reggie'],
+        ['stranger', 'Not anymore, Mr. Crane. I quit.', null, '— Reggie', 'happy'],
         ['crane', 'Then I will take that bell myself. Its gold is MINE!', 'Never!'],
-        ['narrator', 'The whole town steps in front of the tower. Nobody moves.'],
+        ['narrator', 'The whole town steps in front of the tower. Nobody moves.', null, null, 'angry'],
         ['rook', 'There are too many of them, Mr. Crane. Let\'s go.'],
         ['crane', 'This is not over, farmer. I always come back.', 'We\'ll be ready!'],
         ['narrator', 'The black car speeds away. Everyone cheers! The Mayor hugs his son tight.'],
-        ['narrator', 'Far away, the families hear the bell. One by one, they come home.'],
+        ['narrator', 'Far away, the families hear the bell. One by one, they come home.', null, null, 'happy'],
         did('aqua80') ? ['narrator', 'Under the rose arch, Ellis and Mira dance. Bram dances with a sheep.']
             : ['narrator', 'Ellis finally asks Mira to dance. She says yes! Bram dances with a sheep.'],
         ['hattie', 'Woolly is a great dancer! Yee-haw!'],
         ['mayor', 'Thank you, farmer. You saved Sunnyvale. And my family.'],
         ['narrator', 'Later, Ellis polishes the bell. Inside, words are carved in the gold:'],
-        ['note', 'When the gold bell rings again, look for the silver one.', null, ''],
-        ['finn', 'The Silver Bell! Grandpa said that was the second part of the story...', 'To be continued!']],
+        ['note', 'When the gold bell rings again, look for the silver one.', null, '', 'calm open'],
+        ['finn', 'The Silver Bell! Grandpa said that was the second part of the story...', 'To be continued!', null, 'happy']],
 };
 TASKS.forEach(t => { if (STORY_BEATS[t.id]) t.story = STORY_BEATS[t.id]; });
 
@@ -6085,7 +6156,8 @@ const SUSPECTS = [
 
 // The mystery so far: what's been found, who's who, and where the next clue hides.
 function cluesHtml() {
-    const icon = c => (c.icon === 'note' && (ASSETS.story || {}).note ? `<img class="inline-item" src="${ASSETS.story.note}" alt="📜">` : c.icon);
+    const note = ((ASSETS.story || {}).letters || {}).sealed || (ASSETS.story || {}).note;
+    const icon = c => (c.icon === 'note' && note ? `<img class="inline-item" src="${note}" alt="📜">` : c.icon);
     const found = CLUES.filter(clueFound);
     if (!found.length) return '';
     const done = id => restoration.done.includes(id);
@@ -6217,6 +6289,39 @@ function nightTick() {
 // Mr. Crane, the boss behind Grimsby Land Co., and Rook, who drives his black car.
 const VILLAINS = { crane: 'Mr. Crane', rook: 'Rook' };
 
+// --- CLARA'S FACE IN THE STORY ---
+// While someone talks (or a note is read), Clara's face shows how she feels about it: cross at the
+// baddies, sad at bad news, laughing at good news, and calm otherwise. A line can say so itself: its
+// fifth part, e.g. ['mayor', 'Hmm.', null, null, 'sad'] (for a note or letter, the same word can
+// name its picture too: 'torn', 'wet'...).
+const CLARA_MOODS = ['calm', 'happy', 'sad', 'angry'];
+const MOOD_WORDS = {
+    happy: /\b(yay|hooray|hurray|thanks?|thank you|wonderful|hugs?|cheers?|love|laugh(s|ing)?|party|dance|welcome|beautiful|amazing|great|best|proud|happy|smiles?|fixed|saved|safe|friends?|rings?|festival|yes|good|well done|splendid|lovely|perfect|delicious|hero)\b/gi,
+    sad: /\b(sorry|sad|cry|cries|crying|tears?|gone|lost|lose|alone|broke|broken|flood(ed)?|miss(ed)?|goodbye|hurt|afraid|scared|worried|worry|poor|sick|ruin(ed)?|empty|lonely|oh no|left|nobody|no one|cold|dark|storm|trouble|wrong|hurry|help)\b/gi,
+    angry: /\b(grimsby|crane|rook|grey coat|black car|steal|stole|stolen|liar|lying|lies|cheat|trick|threat|parking lot|sell me|buy (the|your|every)|or else|mine)\b/gi,
+};
+
+function claraMood(line) {
+    const [who, text, , , own] = line;
+    const said = String(own || '').split(/\s+/).find(w => CLARA_MOODS.includes(w));
+    if (said) return said;
+    if (VILLAINS[who] || who === 'stranger') return 'angry';
+    const hits = k => (String(text).match(MOOD_WORDS[k]) || []).length;
+    const happy = hits('happy'), sad = hits('sad'), angry = hits('angry');
+    if (who === 'letter' && !happy && !sad) return 'angry'; // the baddies' letters, mostly
+    if (!happy && !sad && !angry) return 'calm';
+    if (angry >= happy && angry >= sad) return 'angry';
+    return sad > happy ? 'sad' : 'happy';
+}
+
+// A note's or letter's picture: its own (the line's fifth part), else the Friend's sealed note,
+// or the baddies' iron letter.
+function noteArt(line) {
+    const [who, , , , own] = line, letters = (ASSETS.story || {}).letters || {};
+    const said = String(own || '').split(/\s+/).find(w => letters[w]);
+    return letters[said || (who === 'note' ? 'sealed' : 'iron')] || ASSETS.story.note;
+}
+
 function playScene(title, lines, extra = '', then = null) {
     if (typeof lines === 'function') lines = lines();
     const [who, text, answer, sign] = lines[0];
@@ -6226,7 +6331,7 @@ function playScene(title, lines, extra = '', then = null) {
     const book = ASSETS.story || {};
     let art, round = false, words;
     if (who === 'note' || who === 'letter') {
-        art = book.note;
+        art = noteArt(lines[0]);
         const by = sign ?? (who === 'note' ? '— A Friend' : '— R. Grimsby, Grimsby Land Co.');
         words = `<p class="story-note${who === 'letter' ? ' story-letter' : ''}">${text}</p>${by ? `<p class="hint">${by}</p>` : ''}`;
     } else if (who === 'stranger') { // Reggie in person: a voice with no face
@@ -6257,6 +6362,7 @@ function playScene(title, lines, extra = '', then = null) {
         title,
         body: `${words}${last ? extra : ''}`,
         actions,
+        face: ((ASSETS.hero || {}).moods || {})[claraMood(lines[0])],
     });
 }
 
@@ -6767,7 +6873,7 @@ const MARKET_LAYOUT = {
 };
 
 const SHOPKEEPER_LINES = [
-    'Welcome in, dear! Land deeds are on the shelf. New land, new things to grow.',
+    'Welcome in, dear! New land is for sale here. New land, new things to grow.',
     'Mmm, smell that? Cinnamon buns, fresh today!',
     'Candles, green wax and string. I have a bit of everything! Hee hee.',
     'Little gold lanterns, two for a coin!',
@@ -6831,7 +6937,7 @@ function addTag(el, className, html) {
 
 // sale: the sales director's trial its ways belong to; an action's `sale` is
 // its way (arm), `waitFor` what finishes it ('ad', or a product id).
-function showDialog({ art, artRound = false, title, body, actions, sheet = false, kind = '', sale = null }) {
+function showDialog({ art, artRound = false, title, body, actions, sheet = false, kind = '', sale = null, face = null }) {
     Sales.closed(); // the popup this one replaces: its ways not taken count as a no
     dialogEl.classList.toggle('sheet', sheet); // a card sliding up from the bottom
     dialogEl.dataset.kind = kind; // for a popup's own layout (the Season Pass's tall track)
@@ -6844,6 +6950,17 @@ function showDialog({ art, artRound = false, title, body, actions, sheet = false
     dialogArt.hidden = !art;
     if (art) dialogArt.src = art;
     dialogArt.classList.toggle('round', artRound);
+    // Clara's face, how she feels about what's said (the story's scenes).
+    const faceEl = document.getElementById('dialog-face');
+    if (faceEl) {
+        faceEl.hidden = !face;
+        if (face && faceEl.getAttribute('src') !== face) {
+            faceEl.src = face;
+            faceEl.classList.remove('new');
+            void faceEl.offsetWidth;
+            faceEl.classList.add('new');
+        }
+    }
     dialogTitle.innerHTML = iconize(escapeText(title));
     dialogBody.innerHTML = iconize(body);
     dialogActions.innerHTML = '';
@@ -7297,6 +7414,17 @@ function openSettings() {
     });
 }
 
+// The picture of a land you can buy (grander land by land), and of the Workshop Manual's
+// next chapter (or the last one there is).
+function landPicture(id) {
+    return ((ASSETS.props || {}).lands || {})[id] || ASSETS.props.deed;
+}
+
+function manualPicture(chapter = Math.min(toolTier + 1, TOOL_TIER_START + Object.keys(MANUAL_COSTS).length) - TOOL_TIER_START) {
+    const all = (ASSETS.props || {}).manuals || [];
+    return all[Math.min(chapter, all.length) - 1] || ASSETS.props.upgrade;
+}
+
 function offerDeed(id) {
     markGuide('deed');
     const area = AREAS[id];
@@ -7627,10 +7755,10 @@ function addMarketLabels(scene) {
     tile('flash', uiIcon('sale', '🏷️'), 'Flash Sale', openFlashSale);
     const deals = tile('deals', uiIcon('gift', '🎁'), 'Daily Deals', openDailyDeals);
     if (dealsWaiting()) addTag(deals, 'badge', '!');
-    if (maxTier < NAMES['barn'].length - 1) addTag(tile('guide', '📖', 'Growth Guide', offerUpgrade), 'price-tag', `💵${shortNumber(guideCost())}`);
-    if (manualCost()) addTag(tile('manual', `<img src="${ASSETS.props.manual}" alt="📕">`, 'Workshop Manual', offerManual), 'price-tag', `💵${shortNumber(manualCost())}`);
+    if (maxTier < NAMES['barn'].length - 1) addTag(tile('guide', `<img src="${ASSETS.props.upgrade}" alt="📖">`, 'Growth Guide', offerUpgrade), 'price-tag', `💵${shortNumber(guideCost())}`);
+    if (manualCost()) addTag(tile('manual', `<img src="${manualPicture()}" alt="📕">`, 'Workshop Manual', offerManual), 'price-tag', `💵${shortNumber(manualCost())}`);
     Object.keys(AREAS).filter(id => !unlocks[id]).forEach(id => {
-        const deed = tile(`deed-${id}`, MAP_LABELS[id].icon, AREAS[id].name, () => offerDeed(id));
+        const deed = tile(`deed-${id}`, `<img src="${landPicture(id)}" alt="${MAP_LABELS[id].icon}">`, AREAS[id].name, () => offerDeed(id));
         deed.dataset.id = id;
         deed.classList.add('deed');
         addTag(deed, 'price-tag', quests.level < AREAS[id].level ? `🔒Lv${AREAS[id].level}` : `💵${AREAS[id].cost}`);
@@ -7645,7 +7773,7 @@ function renderMarket() {
 
     // One land deed per locked area sits on the shelves.
     Object.keys(AREAS).filter(id => !unlocks[id]).forEach((id, i) => {
-        const deed = makeSpot({ ...MARKET_LAYOUT.shelf[i], sprite: ASSETS.props.deed, label: AREAS[id].name, onClick: () => offerDeed(id) });
+        const deed = makeSpot({ ...MARKET_LAYOUT.shelf[i], sprite: landPicture(id), label: AREAS[id].name, onClick: () => offerDeed(id) });
         addTag(deed, 'price-tag', quests.level < AREAS[id].level ? `${uiIcon('lock', '🔒')}Lv${AREAS[id].level}` : `💵${AREAS[id].cost}`);
         scene.appendChild(deed);
     });
@@ -8079,16 +8207,16 @@ function wayTo(where) {
 const GUIDES = [
     // Shopping: the first land to buy, all the way to its deed.
     { id: 'deed', when: () => firstLandForSale() && Object.values(unlocks).filter(Boolean).length === 1,
-      steps: [{ scene: 'market', who: 'mayor', lead: () => `The ${AREAS[firstLandForSale() || 'farm'].name} is for sale!`, text: () => `New land! Buy the ${AREAS[firstLandForSale() || 'farm'].name} deed here.`,
+      steps: [{ scene: 'market', who: 'mayor', lead: () => `The ${AREAS[firstLandForSale() || 'farm'].name} is for sale!`, text: () => `New land! Buy the ${AREAS[firstLandForSale() || 'farm'].name} here.`,
                 target: () => q(`#scene-market .order-tile.deed[data-id="${firstLandForSale()}"]`), done: () => marked('deed') || !firstLandForSale() }] },
     // Bigger animals: merges stop at the size cap until the Growth Guide.
     { id: 'growth', when: () => maxTier < NAMES.barn.length - 1 && quests.level >= 2
           && Object.keys(AREAS).some(m => unlocks[m] && grids[m].filter(c => isFree(c) && !c.type && !c.chain && c.tier === maxTier).length >= 2),
-      steps: [{ scene: 'market', who: 'hattie', lead: 'Want bigger animals?', text: 'Want bigger animals? The Growth Guide lets merges go one size up!',
+      steps: [{ scene: 'market', who: 'hattie', lead: 'Want bigger animals?', text: 'Tap the Growth Guide! It makes everything grow one size bigger.',
                 target: () => q('#scene-market #btn-guide'), done: () => marked('upgrade') }] },
     // Bigger tools: a job needs tools past the Workshop Manual's tier.
     { id: 'manual', when: () => manualCost() && openTasks().some(t => t.needs.some(n => n.item && TOOLS[n.item] && n.tier > toolTier)),
-      steps: [{ scene: 'market', who: 'ruby', lead: 'Jobs need bigger tools!', text: 'Jobs need bigger tools! The Workshop Manual lets them merge one step further.',
+      steps: [{ scene: 'market', who: 'ruby', lead: 'Jobs need bigger tools!', text: 'Jobs need bigger tools! Tap the Workshop Manual to merge them bigger.',
                 target: () => q('#scene-market #btn-manual'), done: () => marked('manual') }] },
     // Levelling up: XP stars on the board.
     { id: 'xp', when: () => boardCell(c => c.type === 'xp') >= 0,
@@ -8099,9 +8227,18 @@ const GUIDES = [
                 target: () => cellItem(onBoard(), boardCell(c => c.type === 'coin' || c.type === 'gem' || c.type === 'energy')),
                 done: () => boardCell(c => c.type === 'coin' || c.type === 'gem' || c.type === 'energy') < 0 || stats.collected > (guide?.start.collected ?? 0) }] },
     { id: 'parts', when: () => mergePair(c => isFree(c) && c.type === 'shop' && levelOf(c) < FIRST_WORKING_LEVEL).length === 2,
-      steps: [{ scene: () => onBoard(), who: 'ruby', text: 'Two parts make a bigger one. Drag one onto the other!', drag: true,
+      steps: [{ scene: () => onBoard(), who: 'ruby', text: 'Two parts make a bigger one. Drag one onto the other! Parts build a maker.', drag: true,
                 target: () => mergePair(c => isFree(c) && c.type === 'shop' && levelOf(c) < FIRST_WORKING_LEVEL).map(i => cellItem(onBoard(), i)),
                 done: () => stats.upgrades > (guide?.start.upgrades ?? 0) }] },
+    // Two working producers alike: merge them for a better one.
+    { id: 'maker', when: () => mergePair(c => isFree(c) && isWorkingProducer(c) && producerLevel(c) < PRODUCER_MAX_LEVEL).length === 2,
+      steps: [{ scene: () => onBoard(), who: 'hattie', text: 'Merge two makers! The new one gives more taps and bigger things.', drag: true,
+                target: () => mergePair(c => isFree(c) && isWorkingProducer(c) && producerLevel(c) < PRODUCER_MAX_LEVEL).map(i => cellItem(onBoard(), i)),
+                done: () => stats.upgrades > (guide?.start.upgrades ?? 0) }] },
+    // Super and Hyper: once you know your way around a board.
+    { id: 'charge', when: () => quests.level >= 3 && !marked('charge') && res.energy >= 20 && boardCell(isWorkingProducer) >= 0,
+      steps: [{ scene: () => onBoard(), who: 'ruby', text: 'Tap ⚡ up here for Super: bigger things with every tap!',
+                target: () => chargeBtn, done: () => marked('charge') }] },
     { id: 'cobweb', when: () => webPair().length === 2,
       steps: [{ scene: () => onBoard(), who: 'hattie', text: 'Merge a matching item into a cobwebbed one to free it!', drag: true,
                 target: () => webPair().map(i => cellItem(onBoard(), i)),
@@ -8897,11 +9034,34 @@ function offerUpgrade() {
     const next = maxTier + 1;
     showDialog({
         art: ASSETS.props.upgrade,
-        title: `Growth Guide · Tier ${next}`,
-        body: `<p>Lets you merge one step further on every board, like ${itemIcon('barn', next)} <b>${itemName('barn', next)}</b> in the Barn.</p>
-               <p class="hint">Townsfolk will start asking for bigger things too.</p>`,
+        title: 'Growth Guide',
+        body: `<p>Now things stop growing at ${itemIcon('barn', maxTier)}. With this book, they grow one size bigger: ${itemIcon('barn', next)} <b>${itemName('barn', next)}</b>!</p>
+               <p class="hint">Buy it once. It works on every board. Townsfolk will ask for bigger things too.</p>`,
         actions: [buyAction(guideCost(next), buyUpgrade), { label: 'Not now' }],
     });
+}
+
+// Two of the biggest things there are for now, merged: the first time, why not, and how to
+// get past it (the Growth Guide, or for tools the Workshop Manual), with a way there.
+function explainCap(chain) {
+    const tool = !!TOOLS[chain], name = tool ? 'Workshop Manual' : 'Growth Guide';
+    markGuide(tool ? 'cap-tools' : 'cap');
+    if (!dialogEl.hidden || (tool ? !manualCost() : maxTier >= NAMES.barn.length - 1)) return;
+    showDialog({
+        art: tool ? manualPicture() : ASSETS.props.upgrade,
+        title: 'As big as it grows, for now!',
+        body: `<p>${itemIcon(chain, tierCap(chain))} <b>${itemName(chain, tierCap(chain))}</b> can't get any bigger yet. The <b>${name}</b> lets it!</p>
+               <p class="hint">1. Go to the Market.<br>2. Tap the ${name}.<br>3. Tap Buy.</p>`,
+        actions: [{ label: 'Show me', primary: true, onClick: () => showMeShop(tool ? 'manual' : 'guide', name) }, { label: 'Later' }],
+    });
+}
+
+// Takes you to the Market, a hand on the thing to buy, until its card is open.
+function showMeShop(btn, name) {
+    goTo('market');
+    guide = { def: { id: `show-${btn}`, when: () => true, steps: [{ scene: 'market', who: btn === 'manual' ? 'ruby' : 'hattie', text: `Tap the ${name}!`,
+        target: () => q(`#scene-market #btn-${btn}`), done: () => !dialogEl.hidden }] }, step: 0, shown: 0, start: {} };
+    guides.done = guides.done.filter(id => id !== guide.def.id); // (it can show again another time)
 }
 
 // The Workshop Manual's next chapter: tools, wood, wool and all the tool
@@ -8916,10 +9076,10 @@ function offerManual() {
     if (!manualCost(next)) return toast('You have the whole Workshop Manual!');
     const chapter = next - TOOL_TIER_START;
     showDialog({
-        art: ASSETS.props.manual,
+        art: manualPicture(chapter),
         title: `Workshop Manual · Chapter ${chapter}`,
-        body: `<p>Tools, wood, wool and everything the other producers make merge one step further, like ${itemIcon('tools', next)} <b>${itemName('tools', next)}</b> from the Toolbox.</p>
-               <p class="hint">Jobs need these bigger things later on.</p>`,
+        body: `<p>Now tools stop at ${itemIcon('tools', next - 1)}. With this chapter, they merge one size bigger: ${itemIcon('tools', next)} <b>${itemName('tools', next)}</b>!</p>
+               <p class="hint">It works for wood, wool and all the other things jobs need too.</p>`,
         actions: [buyAction(manualCost(next), buyManual), { label: 'Not now' }],
     });
 }
@@ -9804,14 +9964,36 @@ function dustSelected(mode) {
     refreshBoard(mode, [selected.index]);
 }
 
-// Normal → Supercharge → Hypercharge → Normal, as in Merge Mansion.
+// Normal → Super → Hyper → Normal, as in Merge Mansion.
 function cycleCharge() {
+    if (!marked('charge')) return explainCharge(); // the first time: what they are
     settings.charge = (settings.charge + 1) % CHARGE_MODES.length;
+    chargeToast();
+    updateUI();
+}
+
+function chargeToast() {
     const mode = chargeMode();
     toast(mode.boost
-        ? `${mode.label} ${mode.name}: every tap costs ⚡${mode.cost} and drops items ${mode.boost} tier${mode.boost > 1 ? 's' : ''} higher.`
+        ? `${mode.label} ${mode.name}! Each tap uses ⚡${mode.cost}. Things come ${mode.boost} size${mode.boost > 1 ? 's' : ''} bigger.`
         : '⚡ Back to normal: ⚡1 a tap.');
-    updateUI();
+}
+
+// What Super and Hyper are, the first time you tap ⚡ on a board: each tap uses more ⚡,
+// and what it makes comes bigger (shown with the board's own things).
+function explainCharge() {
+    markGuide('charge');
+    const mode = AREAS[currentScene] ? currentScene : 'barn';
+    const row = (m, t) => `<div class="quest prod-row"><span>${m.label} <b>${m.name}</b></span>
+        <small>⚡${m.cost} a tap · ${itemIcon(mode, t)} ${t ? `${t} size${t > 1 ? 's' : ''} bigger` : 'as usual'}</small></div>`;
+    showDialog({
+        title: '⚡ Super and Hyper',
+        body: `<p>Tap ⚡ by your energy to switch. Each tap uses more ⚡, and makes bigger things!</p>
+               ${CHARGE_MODES.map(row).join('')}
+               <p class="hint">Bigger things save you merges. Tap ⚡ again to switch back.</p>`,
+        actions: [{ label: `Try ${CHARGE_MODES[1].name} ${CHARGE_MODES[1].label}`, primary: true, onClick: () => { settings.charge = 1; chargeToast(); updateUI(); } },
+            { label: 'Not now' }],
+    });
 }
 
 // The whole merge chain of a board, like Merge Mansion's "i" button.
@@ -9850,7 +10032,7 @@ function openProducerInfo(mode) {
     }).join('');
     showDialog({
         title: `${PRODUCERS[mode].emoji} ${producerBaseName(mode)} levels`,
-        body: `${rows}<p class="hint">Merge two of the same level to get the next. Each charge recharges in ${formatDuration(rechargeMs(mode))}.</p>`,
+        body: `<p>Merge two of the same level to make a better one: more taps, and bigger things!</p>${rows}<p class="hint">Each charge recharges in ${formatDuration(rechargeMs(mode))}.</p>`,
         actions: [{ label: 'OK' }],
     });
 }
@@ -10101,9 +10283,11 @@ function handleDragEnd(e) {
             } else if (sameKind && TOOLS[chain] && sourceItem.tier >= NAMES[chain].length - 1) {
                 toast(`That's already a ${boardItemName(mode, sourceItem)}, the best there is!`);
             } else if (sameKind && TOOLS[chain]) {
-                toast(`Tier ${tierCap(chain)} is the max for tools for now. Get the Workshop Manual at the Market!`);
+                if (!marked('cap-tools')) setTimeout(() => explainCap(chain), 300);
+                else toast('Tools can\'t get bigger yet. Buy the Workshop Manual at the Market!');
             } else if (sameKind) {
-                toast(`Tier ${tierCap(mode)} is the max for now. Buy the Growth Guide at the Market!`);
+                if (!marked('cap')) setTimeout(() => explainCap(mode), 300);
+                else toast('This is as big as it grows for now. Buy the Growth Guide at the Market!');
             } else if (sameLevel) {
                 toast(`That's already a ${boardItemName(mode, sourceItem)}, the best there is!`);
             } else if (targetItem && targetItem.type === 'box') {
@@ -11446,6 +11630,7 @@ setInterval(() => {
     if (currentScene === 'fix') unlockNewZones(fixLand, document.querySelector('#scene-fix .world'));
     updateTutorial();
     idleHint();
+    heroIdle();
     updateUI();
     updateCountdowns();
     saveGame();

@@ -126,20 +126,36 @@ const ASSETS = {
     },
     // Plot props, by name: transparent pictures cut from the sheets in assets/raw/plots/.
 
-    // Clara, the player, on the map where she's working: the straw-hat girl of the store icon
-    // (assets/raw/hero/strawhat.jpg, cut by tools/cutpeople.py --single); aspect is the picture's
-    // width over its height. She faces down and to the left (faces: -1): walking right, she's
-    // turned over. The rest of the cast's pictures (below: stand, bust and face) are cut by
-    // tools/cutpeople.py from the art in the Drive folder "characters for merge keeper".
-    // rig: where her walk cuts the picture, in its own width and height (CSS clip-paths): above
-    // her shorts (top, a little over the legs so no seam shows) and each leg, which steps from its
-    // hip; leg: a leg's length, in hundredths of her height. A new picture needs these measured again.
-    hero: { name: 'Clara Everhart', stand: 'assets/people/clara/strawhat.webp', aspect: 238 / 420, faces: -1,
+    // Clara, the player, on the map where she's working: the straw-hat girl of the owner's sheet of
+    // poses (assets/raw/hero/poses.jpg), each pose cut by tools/cutpeople.py --poses at the sheet's
+    // own scale; aspect is her standing picture's width over its height. She's drawn turned a little
+    // to the right (faces: 1): walking left, she's turned over. The rest of the cast's pictures (below:
+    // stand, bust and face) are cut by tools/cutpeople.py from the art in the Drive folder
+    // "characters for merge keeper".
+    // rig: where her walk cuts the standing picture, in its own width and height (CSS clip-paths):
+    // above her shorts (top, a little over the legs so no seam shows) and each leg, which steps from
+    // its hip; leg: a leg's length, in hundredths of her height. A new picture needs these measured again.
+    // poses: what she does when she isn't walking, [picture, its height on the sheet, where across it
+    // her feet are] (the standing one is 428 high, its feet at feet); hammer while she works, jump and
+    // clap when a job's done, point at the next job when you've done nothing for a while, wave at the
+    // townsfolk, think, carry. moods: her face in the story's scenes, by how she feels about what's said
+    // (cut by tools/cutpeople.py --faces from assets/raw/hero/faces.jpg).
+    hero: { name: 'Clara Everhart', stand: 'assets/people/clara/poses/stand.webp', aspect: 240 / 428, faces: 1, tall: 428, feet: 0.512,
         rig: {
-            top: 'polygon(0 0, 100% 0, 100% 76.5%, 57% 76.5%, 57% 78.5%, 0 78.5%)',
-            legs: ['polygon(0 77.5%, 55.5% 77.5%, 54% 80%, 52.5% 84%, 52.5% 100%, 0 100%)',
-                'polygon(56% 75.5%, 100% 75.5%, 100% 100%, 52.5% 100%, 52.5% 84%, 54% 80%, 55.5% 77.5%, 56% 77.5%)'],
-            hips: ['46.5% 77.5%', '61.5% 75.5%'], leg: 22,
+            top: 'polygon(0 0, 100% 0, 100% 76.5%, 56% 76.5%, 56% 78.5%, 0 78.5%)',
+            legs: ['polygon(0 77.5%, 55% 77.5%, 54.5% 80%, 53% 84%, 53% 100%, 0 100%)',
+                'polygon(55.5% 75.5%, 100% 75.5%, 100% 100%, 53% 100%, 53% 84%, 54.5% 80%, 55% 77.5%, 55.5% 77.5%)'],
+            hips: ['46% 77.5%', '63% 75.5%'], leg: 22,
+        },
+        poses: {
+            hammer: ['assets/people/clara/poses/hammer.webp', 398, 0.463], jump: ['assets/people/clara/poses/jump.webp', 438, 0.506],
+            clap: ['assets/people/clara/poses/clap.webp', 454, 0.494], wave: ['assets/people/clara/poses/wave.webp', 450, 0.571],
+            think: ['assets/people/clara/poses/think.webp', 447, 0.49], point: ['assets/people/clara/poses/point.webp', 443, 0.311],
+            carry: ['assets/people/clara/poses/carry.webp', 443, 0.415],
+        },
+        moods: {
+            calm: 'assets/people/clara/face_calm.webp', happy: 'assets/people/clara/face_happy.webp',
+            sad: 'assets/people/clara/face_sad.webp', angry: 'assets/people/clara/face_angry.webp',
         } },
 
     // The sparkle layer's pictures (see THE SPARKLE LAYER in game.js), cut from
@@ -400,9 +416,17 @@ const ASSETS = {
     // Things inside the market.
     props: {
         counter: 'assets/props/counter.svg',
-        deed: 'assets/props/deed_scroll.webp', // the green rune scroll from assets/raw/ui/books_scrolls.webp
+        deed: 'assets/props/deed_scroll.webp', // the green rune scroll from assets/raw/ui/books_scrolls.webp (a land with no picture of its own)
+        // Each land you buy (the Market, its banner on the map), grander land by land: cut by
+        // tools/cuticons.py from assets/raw/ui/land_icons.webp.
+        lands: {
+            farm: 'assets/props/land/farm.webp', hay: 'assets/props/land/hay.webp', fert: 'assets/props/land/fert.webp',
+            aqua: 'assets/props/land/aqua.webp', flower: 'assets/props/land/flower.webp',
+        },
         upgrade: 'assets/props/upgrade.png',
-        manual: 'assets/props/manual_red_book.webp', // the Workshop Manual: the red book from assets/raw/ui/books_scrolls.webp
+        // The Workshop Manual, chapter by chapter, grander each time: cut by tools/cuticons.py from
+        // assets/raw/ui/manual_books.jpg. A chapter with no picture yet shows the last one.
+        manuals: ['assets/props/manual/chapter1.webp', 'assets/props/manual/chapter2.webp', 'assets/props/manual/chapter3.webp'],
         crate: 'assets/props/crate.png', // the crates on a fresh board (cut from assets/raw/icons_7_misc.webp)
     },
 
@@ -438,7 +462,14 @@ const ASSETS = {
 
     // The storybook's pictures: the narrator's book and the notes from "A Friend"
     // (cut from assets/raw/ui/books_scrolls.webp).
-    story: { book: 'assets/story/book.webp', note: 'assets/story/note.webp' },
+    // letters: the notes and letters in the story, by kind (cut by tools/cuticons.py from
+    // assets/raw/ui/letters.jpg): the Friend's sealed with a green bell, an open one with a lantern
+    // charm, one wet with tears, one torn, one burnt, and the baddies' in grey iron with a red seal.
+    story: { book: 'assets/story/book.webp', note: 'assets/story/note.webp',
+        letters: {
+            sealed: 'assets/story/letters/sealed.webp', open: 'assets/story/letters/open.webp', wet: 'assets/story/letters/wet.webp',
+            torn: 'assets/story/letters/torn.webp', burnt: 'assets/story/letters/burnt.webp', iron: 'assets/story/letters/iron.webp',
+        } },
 
     // The glossy UI kit (cut from assets/raw/ui/kit.jpg by tools/cutkit.py): buttons,
     // frames, bars, the panel and its title ribbon. The page's CSS uses them as

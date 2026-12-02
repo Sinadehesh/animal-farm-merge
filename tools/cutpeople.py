@@ -3,6 +3,8 @@
     python3 tools/cutpeople.py <raw_dir> <out_dir> <Name_Prefix> [--views]
     python3 tools/cutpeople.py --single <picture> <out.webp>
     python3 tools/cutpeople.py --portrait <sheet> <pose> <out.webp> [size top]
+    python3 tools/cutpeople.py --faces <sheet> <out_dir> <name1> <name2> <name3> <name4>
+    python3 tools/cutpeople.py --poses <sheet> <out_dir> <name1> ... <name8>
 
 From <Name_Prefix>_Character_Reference.png (a sheet on plain paper: a big figure
 on the left, four standing figures turning round along the top, a big portrait
@@ -31,6 +33,14 @@ With --portrait it makes a round-frame portrait (head and shoulders, square, on 
 in its scenes. size: the square's side, as a share of the figure's height (0.36); top:
 how far above the head it starts, the same way (0.04). A small figure is sharpened a
 little as it is enlarged.
+
+With --faces it cuts four head-and-shoulders drawings, two by two, off a painted grey
+checkerboard (a fake see-through background) into round-frame portraits named in
+reading order: Clara's moods in the story's scenes.
+
+With --poses it cuts every figure of a sheet of poses on flat magenta (two rows,
+named in reading order) at the sheet's own scale, so they match in size, and prints
+each one's height and where across it her feet are: Clara's poses on the map.
 
 With --views it writes only the third and fourth standing figures of a magenta sheet,
 side2.webp (from the side, facing right) and back2.webp (from behind), at the standing
@@ -236,7 +246,103 @@ def portrait_from_poses(path, pose, out, size=0.36, top=0.04):
     save(out_img, out)
 
 
+def faces(path, out_dir, names, size=0.74, top=0.09, mid=0.54):
+    """Head-and-shoulders drawings on a painted grey checkerboard (a fake see-through
+    background), two by two: each as a round-frame portrait (square, on cream, 256 px).
+    The grey joined to the sheet's edge goes; the drawings' coloured outline stops it.
+    size: the square's side, as a share of a drawing's width; top: how far below the
+    top of its hat it starts, the same way; mid: where across the drawing its middle is
+    (the face, not the hat's brim)."""
+    img = Image.open(path).convert('RGB')
+    a = np.asarray(img).astype(int)
+    grey = (a.max(-1) - a.min(-1) < 16) & (a.mean(-1) > 40) & (a.mean(-1) < 185)
+    h, w = grey.shape
+    clear = np.zeros_like(grey)
+    todo = deque((y, x) for y in range(h) for x in (0, w - 1) if grey[y, x])
+    todo.extend((y, x) for x in range(w) for y in (0, h - 1) if grey[y, x])
+    for y, x in todo:
+        clear[y, x] = True
+    while todo:
+        y, x = todo.popleft()
+        for yy, xx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+            if 0 <= yy < h and 0 <= xx < w and grey[yy, xx] and not clear[yy, xx]:
+                clear[yy, xx] = True
+                todo.append((yy, xx))
+    alpha = Image.fromarray(np.where(clear, 0, 255).astype('uint8')).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8))
+    cut_img = img.convert('RGBA')
+    cut_img.putalpha(alpha)
+    os.makedirs(out_dir, exist_ok=True)
+    for k, name in enumerate(names):
+        cx, cy = k % 2, k // 2
+        q = cut_img.crop((cx * w // 2, cy * h // 2, (cx + 1) * w // 2, (cy + 1) * h // 2))
+        q = q.crop(q.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox())
+        side = int(size * q.width)
+        x0, y0 = int(mid * q.width - side / 2), int(top * q.width)
+        sq = Image.new('RGBA', (side, side), CREAM + (255,))
+        sq.alpha_composite(q.crop((x0, y0, x0 + side, y0 + side)))
+        save(sq.convert('RGB').resize((256, 256), Image.LANCZOS), os.path.join(out_dir, name + '.webp'))
+
+
+def poses(path, out_dir, names):
+    """Every figure of a sheet of poses on flat magenta (two rows; reading order), each off
+    its background at the sheet's own scale, so they match in size: every sizeable piece is
+    kept (a peg under a hammer), not only the biggest. Prints each one's height and where
+    across it her feet are (the middle of her legs), for assets.js."""
+    img = Image.open(path).convert('RGB')
+    paper = paper_of(img)
+    if not keyed(paper):
+        sys.exit(f'{path}: the background is not flat magenta')
+    boxes = [b for b in figures(img, paper) if (b[2] - b[0]) * (b[3] - b[1]) > 4000]
+    boxes.sort(key=lambda b: (b[1] > img.height / 2, b[0]))
+    os.makedirs(out_dir, exist_ok=True)
+    for name, box in zip(names, boxes):
+        x0, y0, x1, y1 = max(0, box[0] - 8), max(0, box[1] - 8), min(img.width, box[2] + 8), min(img.height, box[3] + 8)
+        rgb = np.array(img.crop((x0, y0, x1, y1))).astype(float)
+        alpha = np.clip((np.sqrt(((rgb - paper) ** 2).sum(-1)) - LOW) / (HIGH - LOW), 0, 1)
+        fg = np.clip(paper + (rgb - paper) / np.maximum(alpha, 0.2)[..., None], 0, 255)
+        solid = alpha > 0.5
+        h, w = solid.shape
+        lab, sizes = np.zeros((h, w), np.int32), [0]
+        for sy, sx in zip(*np.nonzero(solid)):
+            if lab[sy, sx]:
+                continue
+            sizes.append(0)
+            n = len(sizes) - 1
+            lab[sy, sx] = n
+            todo = deque([(sy, sx)])
+            while todo:
+                a, b = todo.popleft()
+                sizes[n] += 1
+                for c, d in ((a + 1, b), (a - 1, b), (a, b + 1), (a, b - 1)):
+                    if 0 <= c < h and 0 <= d < w and solid[c, d] and not lab[c, d]:
+                        lab[c, d] = n
+                        todo.append((c, d))
+        keep = np.isin(lab, [i for i, n in enumerate(sizes) if i and n >= max(60, 0.004 * max(sizes))])
+        for _ in range(2):
+            p = np.pad(keep, 1)
+            keep = p[1:-1, 1:-1] | p[:-2, 1:-1] | p[2:, 1:-1] | p[1:-1, :-2] | p[1:-1, 2:]
+        rim = alpha < 1
+        for _ in range(8):
+            p = np.pad(rim, 1)
+            rim = p[1:-1, 1:-1] | p[:-2, 1:-1] | p[2:, 1:-1] | p[1:-1, :-2] | p[1:-1, 2:]
+        hue = np.asarray(Image.fromarray(fg.astype(np.uint8)).convert('HSV'))[..., 0] * (360 / 255)
+        spill = np.minimum(fg[..., 0], fg[..., 2]) - fg[..., 1]
+        fix = rim & (spill > 0) & (hue >= 285) & (hue <= 335)
+        fg[..., 0] = np.where(fix, fg[..., 0] - spill, fg[..., 0])
+        fg[..., 2] = np.where(fix, fg[..., 2] - spill, fg[..., 2])
+        fig = Image.fromarray(np.dstack([fg, alpha * keep * 255]).round().astype(np.uint8), 'RGBA')
+        fig = fig.crop(fig.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox())
+        a = np.asarray(fig)[..., 3] > 128
+        legs = np.nonzero(a[int(a.shape[0] * 0.75):])[1]
+        save(fig, os.path.join(out_dir, name + '.webp'))
+        print(f'    {name}: height {fig.height}, feet at {legs.mean() / fig.width:.3f} across')
+
+
 def main():
+    if sys.argv[1] == '--faces':
+        return faces(sys.argv[2], sys.argv[3], sys.argv[4:])
+    if sys.argv[1] == '--poses':
+        return poses(sys.argv[2], sys.argv[3], sys.argv[4:])
     if sys.argv[1] == '--portrait':
         return portrait_from_poses(sys.argv[2], int(sys.argv[3]), sys.argv[4], *[float(v) for v in sys.argv[5:7]])
     if sys.argv[1] == '--single':

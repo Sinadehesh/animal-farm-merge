@@ -38,13 +38,25 @@ Same camera angle for all: front view, slightly from above, whole building with 
 
 Only Clara walks: she goes to each job you tap or fix, on foot where the ground she may walk runs all the way
 there; where it doesn't, she vanishes where she is and pops up there (her section in `game.js`). On the map she's
-the straw-hat girl of the store icon, `assets/people/clara/strawhat.webp`, cut from the owner's picture
-`assets/raw/hero/strawhat.jpg` (on flat magenta) by `python3 tools/cutpeople.py --single
-assets/raw/hero/strawhat.jpg assets/people/clara/strawhat.webp`. She faces down and to the left; walking right,
-she's turned over. On the move she's shown in pieces, cut above her shorts and at each leg, so her legs can step
-(`rig` in `hero`, `assets.js`: a new picture of her needs those cuts measured again). Drawn walking pictures of her
-(prompt in ASSETS.md, section 7) could take the place of that one day; until then she's seen from the front
-whichever way she walks. Her cartoon-look pictures (`stand2.webp`, `side2.webp`, `back2.webp`) are kept, not used.
+the straw-hat girl of the owner's sheet of poses, `assets/raw/hero/poses.jpg` (on flat magenta): standing, hammering,
+jumping for joy, clapping, waving, thinking, pointing and carrying a crate, cut at the sheet's own scale into
+`assets/people/clara/poses/` by `python3 tools/cutpeople.py --poses assets/raw/hero/poses.jpg
+assets/people/clara/poses stand hammer jump clap wave think point carry` (it prints each pose's height and where her
+feet are, for `poses` in `hero`, `assets.js`). She hammers while she fixes a job, jumps and claps when it's done, points
+the way to a job when you've done nothing for a while, waves at the townsfolk on the town square, and thinks at a job
+that isn't ready. She's drawn turned a little to the right; walking left, she's turned over. On the move she's her
+standing picture in pieces, cut above her shorts and at each leg, so her legs can step (`rig` in `hero`, `assets.js`:
+a new standing picture needs those cuts measured again). Drawn walking pictures of her (prompt in ASSETS.md, section
+7) could take the place of that one day.
+
+In the story's scenes her face shows how she feels about what's said: calm, laughing, sad or cross (`moods` in
+`hero`), cut from the owner's four faces, `assets/raw/hero/faces.jpg` (on a painted grey checkerboard), by `python3
+tools/cutpeople.py --faces assets/raw/hero/faces.jpg assets/people/clara face_angry face_calm face_sad face_happy`.
+Each story line's mood is its fifth part in `game.js` (else guessed from its words).
+
+Her earlier pictures are kept, not used: the store icon's girl (`strawhat.webp`, from `assets/raw/hero/strawhat.jpg`)
+and the cartoon look (`stand2.webp`, `side2.webp`, `back2.webp`). `assets/raw/hero/stand.jpg` is the standing pose
+drawn bigger (not used: the sheet's own keeps every pose the same size).
 
 The townsfolk stand at their doors on the town square. Their art is a **character reference** per person (a big figure on the
 left, standing figures turning round along the top, a big portrait under them; Clara's and the Mayor's in the Drive
@@ -59,7 +71,7 @@ keys those out and names their pictures `stand2.webp`, `bust2.webp` and `portrai
 
 | | Character | Standing | Waist up | Portrait |
 |---|---|---|---|---|
-| ✅ | Clara Everhart, the player (`hero`): the straw-hat girl of the store icon | ✅ (`strawhat.webp`; she walks in pieces of it) · ⬜ drawn walking pictures (optional) | (not used) | (not used) |
+| ✅ | Clara Everhart, the player (`hero`): the straw-hat girl of the sheet of poses | ✅ 8 poses (`assets/people/clara/poses/`; she walks in pieces of `stand.webp`) · ⬜ drawn walking pictures (optional) | (not used) | ✅ 4 moods (`face_calm`, `face_happy`, `face_sad`, `face_angry`) |
 | ✅ | the Village Mayor, Mayor Bramble (`mayor`), in the cartoon look | ✅ | ✅ | ✅ |
 | ✅ | Bram Goodbarrel, the rancher (`hattie`), in the cartoon look | ✅ | ✅ | ✅ |
 | ✅ | Ellis Spokewell, the carpenter (`ruby`), in the cartoon look | ✅ | ✅ | ✅ |
@@ -74,13 +86,26 @@ and `Rook_Poses.jpg` (small: each figure about 100 px wide, so only a round head
 `python3 tools/cutpeople.py --portrait <sheet> <pose> <out.webp> [size top]`: Crane pose 1; Rook pose 7, size 0.25,
 top 0.03, just her face, goggles and hair). Bigger sheets would let them have waist-up pictures like the townsfolk.
 
-## 5. Props (3)
+## 5. Props
+
+The land you buy and the Workshop Manual's chapters each have their own picture, grander each time (the Market's
+tiles, its banners on the map, the cards). They're cut by `python3 tools/cuticons.py <sheet> <out_dir> <names...>`
+from the owner's sheets on flat magenta: `assets/raw/ui/land_icons.webp` (`lands` in `props`) and
+`assets/raw/ui/manual_books.jpg` (`manuals`).
 
 | | Prop | File | What it shows |
 |---|---|---|---|
-| ✅ | Deed | `assets/props/deed_scroll.webp` → `assets/props/deed.png` | a rolled land deed with a wax seal |
+| ✅ | Crop Field (level 3) | `assets/props/land/farm.webp` | a small rolled paper scroll tied with string, an orange wax seal |
+| ✅ | Hay Field (level 5) | `assets/props/land/hay.webp` | a bigger cream scroll with a golden-yellow ribbon and a round gold seal |
+| ✅ | Compost Yard (level 7) | `assets/props/land/fert.webp` | a brown leather folder with a green leaf seal and brass studs |
+| ✅ | Fish Pond (level 9) | `assets/props/land/aqua.webp` | a long blue scroll on wooden rods, a silver seal and a blue tassel |
+| ✅ | Flower Garden (level 11) | `assets/props/land/flower.webp` | a grand pink-and-gold scroll on golden rods, a flower seal, a crown and sparkles |
+| ✅ | Deed | `assets/props/deed_scroll.webp` → `assets/props/deed.png` | a rolled land deed with a wax seal (a land with no picture of its own) |
 | ✅ | Upgrade | `assets/props/upgrade.png` | the Growth Guide: a fat farming book with a sprout on the cover |
-| ✅ | Manual | `assets/props/manual_red_book.webp` | the Workshop Manual (caps the tool producers' chains): the red book with a gold swirl, cut from `assets/raw/ui/books_scrolls.webp` |
+| ✅ | Manual, chapter 1 | `assets/props/manual/chapter1.webp` | a red book with a wrench on the cover and gold corners |
+| ✅ | Manual, chapter 2 | `assets/props/manual/chapter2.webp` | a thicker blue book with a gear, a strap and a blue bookmark |
+| ✅ | Manual, chapter 3 | `assets/props/manual/chapter3.webp` | a green book lying open, a glowing golden hammer over it, sparkles |
+| ⬜ | Manual, chapter 4 | (none yet: shows chapter 3) | a big gold-and-purple master book, open, a golden hammer and wrench floating over glowing pages, sparkles |
 | ✅ | Crate | `assets/props/crate.png` | a small wooden crate (the closed boxes on a new board) |
 
 ## 6. Board backgrounds (6, optional)
@@ -407,13 +432,22 @@ missing shows its emoji.
 
 ### The storybook
 
-The narrator's book and the notes from "A Friend" in the Golden Bell mystery, cut from `assets/raw/ui/books_scrolls.webp`;
-listed in `story` in `assets.js`. The green scroll from the same sheet is the Land Deeds picture (`props.deed`).
+The narrator's book, cut from `assets/raw/ui/books_scrolls.webp`, and the story's notes and letters, one picture per
+kind, cut from `assets/raw/ui/letters.jpg` by `python3 tools/cuticons.py assets/raw/ui/letters.jpg assets/story/letters
+sealed open wet torn burnt iron - - - --join` (the sheet's last row draws three of them again). Listed in `story` in
+`assets.js`; a line names its picture in its fifth part in `game.js` (else a note is the Friend's sealed one, a letter
+the baddies' iron one). The green scroll from the first sheet is the old deed picture (`props.deed`).
 
 | | Picture | File |
 |---|---|---|
 | ✅ | book | `assets/story/book.webp` |
-| ✅ | note | `assets/story/note.webp` |
+| ✅ | note (the old one, if a letter has no picture) | `assets/story/note.webp` |
+| ✅ | sealed: the Friend's notes, green bell-shaped wax | `assets/story/letters/sealed.webp` |
+| ✅ | open: an open letter with a gold lantern charm (Ellis's love note, the last clue) | `assets/story/letters/open.webp` |
+| ✅ | wet: ink blurred by tears (the Friend crying, the Mayor and Reggie) | `assets/story/letters/wet.webp` |
+| ✅ | torn: an envelope torn in two (the Friend's notes cut short) | `assets/story/letters/torn.webp` |
+| ✅ | burnt: an envelope burnt at one corner, smoking (threats, the half-burnt note) | `assets/story/letters/burnt.webp` |
+| ✅ | iron: grey iron with a red wax seal (Grimsby Land Co.) | `assets/story/letters/iron.webp` |
 
 ### The UI kit
 
