@@ -4632,7 +4632,7 @@ const PLACE_SPOTS = {
     },
     town: {
         progress: [36, 3],
-        banners: { missions: [57, 34] },
+        banners: { missions: [57, 34], show: [56, 15] },
         homes: { townhall: [41, 42], carpenter: [23, 55], ranch: [71, 49], fishshop: [45, 69], flowershop: [57, 77] }, // each owner at their door
         jobs: { town1: [50, 47], town7: [50, 58], townhall: [35, 27], carpenter: [17, 40], ranch: [77, 34], fishshop: [34, 58], flowershop: [65, 63] },
         // Where the farmer turns up when you look at the square: clear cobbles, clear of its
@@ -4666,6 +4666,7 @@ function placeBanner(id) {
         // (Shown whenever ads may play here, also while the next one loads: a tap then says so.)
         case 'well': return wellShown() && { icon: uiIcon('ad', '📺'), name: 'Wishing Well',
             what: adsLeftToday() <= 0 ? 'Resting until tomorrow' : 'Watch a video, win a surprise prize!', go: openWell, hot: adsLeft() > 0 };
+        case 'show': return SalesAds.ready() && { icon: uiIcon('ad', '📺'), name: 'Showtime!', what: adsLeft() > 0 ? `Watch a show for ⚡${AD_ENERGY}` : 'Next show tomorrow', go: () => { if (adsLeft() > 0) { watchAdForEnergy(); refreshPlaces(); } else toast('Next show tomorrow!'); }, hot: adsLeft() > 0 };
         case 'missions': return featureOpen('missions') && { icon: uiIcon('jobs', '📋'), name: 'Missions', what: 'Daily tasks, and a chest when they\'re done', go: openDailyGoals, hot: dailyClaimable() > 0 };
     }
     return null;
@@ -5794,22 +5795,13 @@ const did = id => restoration.done.includes(id);
 
 const STORY_BEATS = {
     // Chapter 1: A Note in the Planks
-    barn1: [['ruby', 'Hi! I\'m Ellis. I fix stuff. Nice work, newbie!', null, null, 'happy'],
-        ['ruby', 'Hey... what\'s that under the planks?'],
-        ['narrator', 'A rolled-up note, closed with green wax. The wax is shaped like a tiny bell.'],
-        ['note', 'Welcome, farmer. The Golden Bell is safe, but hidden. Fix the farm and follow my notes.', null, '', 'calm'],
-        ['note', 'Please hurry. He is watching me.', null, null, 'sad torn'],
-        ['ruby', 'Who is watching? And who wrote this?', [
-            { label: 'I\'ll find out!', reply: [['ruby', 'Ha! I like you already.', null, null, 'happy']] },
-            { label: 'Spooky...', reply: [['ruby', 'Spooky? A bit. So let\'s hurry!', null, null, 'calm']] }]]],
-    barn2: [['hattie', 'Howdy, partner! I\'m Bram. I look after the animals.', null, null, 'happy'],
-        ['hattie', 'My hens ran off the night of the storm. Something gave them a big scare.'],
+    barn1: [['ruby', 'Hi! I\'m Ellis. I fix stuff. Look, a note with green wax!', null, null, 'happy'],
+        ['note', 'The Golden Bell is safe, but hidden. Fix the farm. Follow my notes.', null, '', 'calm'],
+        ['note', 'Please hurry. He is watching me.', 'Who?!', null, 'sad torn']],
+    barn2: [['hattie', 'Howdy! I\'m Bram. My hens ran off the night of the storm.', null, null, 'happy'],
         ['hattie', 'Animals don\'t lie. Somebody was out here that night.', 'Who?']],
     barn4: [['ruby', 'Fixed! But this feed bin is empty, Bram.', null, null, 'sad'],
-        ['hattie', 'I know. The storm took my feed... and all my money.'],
-        ['hattie', 'Shh! Don\'t tell anyone. Please?', [
-            { label: 'I won\'t tell.', reply: [['hattie', 'Thanks, partner. You\'re a good egg.']] },
-            { label: 'We can help!', reply: [['hattie', 'That\'s kind. But I have to fix this myself.', null, null, 'sad']] }], null, 'sad']],
+        ['hattie', 'The storm took my feed and my money. Shh! Don\'t tell!', 'I won\'t!', null, 'sad']],
     barn6: [['shopkeeper', 'Yoo-hoo! I\'m Marigold. I run the Market in town.', null, null, 'happy'],
         ['shopkeeper', 'I brought you cinnamon buns. Welcome to Sunnyvale, dear!'],
         ['hattie', 'Marigold\'s buns are the best in the whole valley!'],
@@ -9849,7 +9841,22 @@ function afterMerge(mode, index, made) {
             landed.push(at);
             toast(`🫧 A Double Bubble! Pop it for 💎${gems} before it's gone.`);
         }
-    } // (Ad Bubbles no longer float up: one that already did can still be popped until it floats away.)
+    } else if ((!made.type ? made.tier >= 2 : isProducer && made.level >= 2) && tutorial.done && adsLeft() > 0
+        && !grids[mode].some(c => c && c.type === 'bubble' && c.ad)) {
+        // An Ad Bubble: when the ad network has a well-paying ad ready, the sales
+        // director sometimes puts a copy in a bubble you pop by watching it.
+        const sale = Sales.adBubble();
+        if (sale) {
+            const inner = isProducer ? { type: 'shop', level: made.level } : { ...made };
+            const until = Date.now() + MONETIZE.placements.adBubble.minutes * 60000;
+            const at = spawnNear(mode, index, { type: 'bubble', inner, ad: true, sale: sale.id, until });
+            if (at === -1) Sales.forget(sale.id);
+            else {
+                landed.push(at);
+                toast(`📺 An Ad Bubble! Watch a short ad to keep the copy.`);
+            }
+        }
+    }
     const star = !made.type && made.tier >= 4 ? made.tier - 3 : isProducer && made.level >= 5 ? made.level - 4 : 0;
     if (star) {
         const at = spawnNear(mode, index, { type: 'xp', level: Math.min(star, CURRENCY.xp.values.length) });
