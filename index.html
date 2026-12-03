@@ -2068,12 +2068,14 @@
         /* Someone with poses: a shadow at their feet, and a hop when they cheer. */
         .place-person::before { content: ''; position: absolute; left: 8%; right: 8%; bottom: -3%; height: 9%; background: radial-gradient(closest-side, rgba(70, 45, 15, 0.45), transparent); }
         .place-person img { position: relative; }
-        /* People on the map share its soft painted light (--folk-light, Clara too), so they don't look stuck on;
-           at night they dim with it (the dark sits under the map's people, bubbles and signs). */
-        #scene-map { --folk-light: saturate(0.82) contrast(0.86) brightness(1.07) sepia(0.1); }
-        #scene-map .place-person > img, #scene-map .hero-body img { filter: var(--folk-light); }
-        #scene-map .place-person > img { transition: filter 1.8s ease; }
-        body.night #scene-map .place-person > img { filter: var(--folk-light) brightness(0.6) saturate(0.8); }
+        /* People on the map share its warm, soft painted light, so they don't look stuck on. The townsfolk are
+           drawn with harder lines and stronger colours than Clara, so they get more of it (--townsfolk-light) and
+           end up looking like her. At night they dim with the map (the dark sits under its people, bubbles and signs). */
+        #scene-map { --folk-light: contrast(0.82) brightness(1.08) sepia(0.22) saturate(1);
+            --townsfolk-light: contrast(0.76) brightness(1.12) sepia(0.32) saturate(1.05); }
+        #scene-map .hero-body img { filter: var(--folk-light); }
+        #scene-map .place-person > img { filter: var(--townsfolk-light); transition: filter 1.8s ease; }
+        body.night #scene-map .place-person > img { filter: var(--townsfolk-light) brightness(0.6) saturate(0.8); }
         @media (prefers-reduced-motion: reduce) { #scene-map .place-person > img { transition: none; } }
         .place-person[data-pose="cheer"] img { animation: hero-hop 0.5s ease-out 2; }
         .place-say { position: absolute; z-index: 500; transform: translate(calc(-50% + var(--nudge, 0px)), calc(-100% - 2.6cqw)); transform-origin: 50% 100%; width: max-content; max-width: 62cqw; padding: 2.2cqw 3cqw; background: #fff; border: 0.7cqw solid var(--ink);
@@ -2505,8 +2507,8 @@
         <div id="toasts" aria-live="polite"></div>
     </main>
 
-    <script src="assets.js?v=202612031012"></script>
-    <script src="monetize.js?v=202612031012"></script>
-    <script src="game.js?v=202612031012"></script>
+    <script src="assets.js?v=202612031410"></script>
+    <script src="monetize.js?v=202612031410"></script>
+    <script src="game.js?v=202612031410"></script>
 </body>
 </html>
