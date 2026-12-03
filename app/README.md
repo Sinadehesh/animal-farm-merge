@@ -94,7 +94,7 @@ Install a test build on a phone with USB debugging on: `~/android-sdk/platform-t
 
 **Ads (AdMob):** app ID `ca-app-pub-1454905177805714~1236207307` (in `android/app/src/main/res/values/strings.xml`),
 rewarded ad unit `ca-app-pub-1454905177805714/6296962299` (in `monetize.js`, `MONETIZE.ads.rewarded`), used by every
-"Watch an ad" button and the ad bubble. Test builds (`npm run apk`) show Google's test ads, so never tap real ads on
+"Watch an ad" button and the wishing well. Test builds (`npm run apk`) show Google's test ads, so never tap real ads on
 your own phone; the store build shows real ones. In AdMob, publish a GDPR consent message (Privacy & messaging) so
 players in Europe get the consent form, and link the app to Google Play once it is public. **The message has to
 be published before an app build goes out; the law asks for it.** The game asks Google's consent step before
@@ -114,7 +114,7 @@ screen, never in the middle of play. Up to 1.0.17 any such error meant no ads at
   (`google.com, pub-1454905177805714, DIRECT, f08c47fec0942fa0`).
 - AdMob → **Apps → the app → App settings → App store details**: link it to the Play listing (search for the
   package name, `com.sinadehesh.mergefarmstead`: the game's name has changed, the package hasn't).
-- If the Wishing Well or an Ad Bubble says *No ad is ready yet*, AdMob had no ad to give: common for a new app in
+- If the Wishing Well says *No ad is ready yet*, AdMob had no ad to give: common for a new app in
   its first days, and on a phone that has watched many. `ad_load_failed` (and its `code`) in Analytics says why.
 - Then AdMob → **Apps → View all apps → app-ads.txt → Check for updates**. Google takes up to a day to read a
   listing's new website, and reviews a newly linked app before ads run in full.
@@ -250,14 +250,13 @@ and after *Ad privacy choices* in ⚙️ Settings.
 | `shop_open` | the Shop opened | `level` |
 | `gems_energy`, `_recharge`, `_tool_recharge`, `_tool`, `_coins`, `_pass`, `_flash_sale`, `_daily_deal`, `_bubble`, `_chest`, `_cobweb` | 💎 spent, by what on | `value` (the 💎), `level` |
 | `buy_<product id>` | Google approved a purchase | `value` (US$), `currency` |
-| `ad_watched_energy`, `_recharge`, `_gems`, `_gift`, `_bubble`, `_well`, `_chest`, `_level`, `_job` | an ad watched to the end, by where (`_chest`: 10 minutes off a chest's timer; `_level`: a level's rewards doubled; `_job`: a job's ⭐ and reward doubled) | `level` |
+| `ad_watched_energy`, `_recharge`, `_gems`, `_gift`, `_well`, `_chest`, `_level`, `_job` | an ad watched to the end, by where (`_chest`: 10 minutes off a chest's timer; `_level`: a level's rewards doubled; `_job`: a job's ⭐ and reward doubled) | `level` |
 | `well_money`, `well_gems`, `well_energy` | the wishing well's prize, by what was picked | `level`, `prize` (0 smallest to 3 the jackpot) |
 | `well_jackpot` | the wishing well's biggest prize | `kind`, `level` |
 | `update_required` | Google Play has a newer version: the player is asked to update (every update is required) | `from`, `to` (versionCodes) |
 | `update_declined` | the player backed out of Google's update screen (the game then shows only an Update card) | `code` (1: cancelled, 2: failed, 4: not allowed) |
 | `sale_show`, `sale_tap`, `sale_yes`, `sale_no` | the sales director showed ways to pay, and the answer | `place`, `featured`, `ways`, `arm`, `took` |
-| `ad_bubble_show` | an Ad Bubble floated up | `arm`, `ecpm` |
-| `ad_not_ready` | an ad was asked for (the Well, an Ad Bubble, a chest) while none was loaded; the player is told to try again | `place`, `level` |
+| `ad_not_ready` | an ad was asked for (the Well, a chest) while none was loaded; the player is told to try again | `place`, `level` |
 | `ad_show_failed` | a loaded ad wouldn't play | `place`, `code` (AdMob's) |
 | `ad_load_failed` | AdMob had no ad to give; the game asks again, waiting longer each time | `code` (3: no ad to give right now, usual for a new app; 2: the network; 0: AdMob's side) |
 | `ad_start_failed` | the ads couldn't start: Google's consent step or AdMob's start failed, or ads aren't allowed yet; the game tries again later (sent only where analytics are allowed) | `step` (`consent`, `form` or `initialize`), `why` (the error) |

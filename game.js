@@ -491,7 +491,13 @@ const DAILY_CHEST = [{ money: 100, energy: 20 }, { energy: 50, gems: 5 }, { ches
 // there scores points (the tier it makes, so bigger merges score more),
 // milestones pay out as you reach them, and you race five townsfolk for the
 // top three prizes. The Fair board is cleared when it ends.
-const FAIR_LEVEL = 2;
+const FAIR_LEVEL = 7;
+// What the map shows grows with you. A new farmer has the board, the jobs, the Market and
+// Settings; the daily gift comes on your second visit, and the rest one at a time as you
+// level up, quietly (no card): the wishing well, Missions, the Pass, the Gem Jar, the Fair
+// (FAIR_LEVEL above). Super and Hyper wait for level 10: until then a tap is just a tap.
+const FEATURE_LEVEL = { well: 3, missions: 4, pass: 5, jar: 6, charge: 10 };
+const featureOpen = id => quests.level >= FEATURE_LEVEL[id];
 const FAIR_DAYS = 3; // Friday, Saturday, Sunday
 const FAIR_THEMES = [
     { id: 'pie', name: 'Pie Contest', emoji: '🥧', hue: 30, producer: ['🧱', 'Pie Oven'],
@@ -1016,7 +1022,7 @@ function payTapEnergy(cost) {
 }
 
 function chargeMode() {
-    return CHARGE_MODES[settings.charge] || CHARGE_MODES[0];
+    return (featureOpen('charge') && CHARGE_MODES[settings.charge]) || CHARGE_MODES[0];
 }
 
 // --- ENERGY ---
@@ -1162,7 +1168,7 @@ function openGemShortfall(n, retry) {
     const packWay = pack => ({ label: `💎 ${withCommas(pack.gems)} for ${pack.price}`,
         value: PRICE_USD[pack.id], wait: pack.id, onClick: () => purchase(pack.id) });
     const ways = {
-        jar: jarReady() && shop.jar >= short && { label: `🫙 Gem Jar: 💎 ${shop.jar} for ${GEM_JAR.price}`,
+        jar: featureOpen('jar') && jarReady() && shop.jar >= short && { label: `🫙 Gem Jar: 💎 ${shop.jar} for ${GEM_JAR.price}`,
             value: PRICE_USD[GEM_JAR.id], wait: GEM_JAR.id, onClick: breakJar },
         pack: packWay(fit),
         pack_up: up && packWay(up),
@@ -1532,8 +1538,17 @@ function addXp(n) {
     updateUI();
 }
 
+// Levels 2 to 4 come quickly, so they get only the note at the top (with what they paid)
+// and the badge's shine: no card. From level 5 the card is back.
+const QUIET_LEVELS = 4;
+
 function showLevelUp(level, reward) {
     if (level !== quests.level) return; // a later level-up has its own popup
+    if (level <= QUIET_LEVELS) {
+        sfx('fanfare', 'level');
+        fxLevelUp();
+        return;
+    }
     if (!dialogEl.hidden) return setTimeout(() => showLevelUp(level, reward), 500); // after the card that's up (a job, an area)
     celebrate('level');
     fxLevelUp();
@@ -4613,11 +4628,11 @@ function cheerHero() {
 const PLACE_SPOTS = {
     market: {
         keeper: [48, 31],
-        banners: { shop: [50, 8], deeds: [19, 14], guide: [80, 17], manual: [80, 28], energy: [19, 40], treasure: [84, 39], deals: [67, 60], well: [34, 66] },
+        banners: { shop: [50, 8], deeds: [19, 14], well: [34, 66] }, // the rest is inside the Market
     },
     town: {
         progress: [36, 3],
-        banners: { missions: [57, 34], show: [56, 15] },
+        banners: { missions: [57, 34] },
         homes: { townhall: [41, 42], carpenter: [23, 55], ranch: [71, 49], fishshop: [45, 69], flowershop: [57, 77] }, // each owner at their door
         jobs: { town1: [50, 47], town7: [50, 58], townhall: [35, 27], carpenter: [17, 40], ranch: [77, 34], fishshop: [34, 58], flowershop: [65, 63] },
         // Where the farmer turns up when you look at the square: clear cobbles, clear of its
@@ -4642,25 +4657,16 @@ const placeSaid = {}; // which places have said hello this visit
 
 // What each banner shows and does: its icon, name and what it does (null: not shown).
 function placeBanner(id) {
-    const ads = SalesAds.ready(); // an ad network to show them
     const next = firstLandForSale() || Object.keys(AREAS).find(a => !unlocks[a]);
     switch (id) {
-        case 'shop': return { icon: uiIcon('offer', '🏪'), name: 'Market', what: 'New land, offers and more', go: () => goTo('market'), spot: 'market' };
+        case 'shop': return { icon: uiIcon('offer', '🏪'), name: 'Market', what: 'Deals, Growth Guide and more', go: () => goTo('market'), spot: 'market' };
         case 'deeds': return { icon: `<img src="${landPicture(next)}" alt="📜">`, name: 'New Land',
             what: !next ? 'All the land is yours!' : quests.level < AREAS[next].level ? `${AREAS[next].name} · ${uiIcon('lock', '🔒')} Lv ${AREAS[next].level}` : `${AREAS[next].name} · 💵 ${shortNumber(AREAS[next].cost)}`,
             go: () => (next ? offerDeed(next) : toast('All the land is yours!')), hot: !!firstLandForSale() };
-        case 'guide': return maxTier < NAMES.barn.length - 1 && { icon: `<img src="${ASSETS.props.upgrade}" alt="📘">`, name: 'Growth Guide',
-            what: `Everything grows one size bigger · 💵 ${shortNumber(guideCost())}`, go: offerUpgrade };
-        case 'manual': return !!manualCost() && { icon: `<img src="${manualPicture()}" alt="📕">`, name: 'Workshop Manual',
-            what: `Tools merge one step further · 💵 ${shortNumber(manualCost())}`, go: offerManual };
-        case 'energy': return { icon: uiIcon('energy', '⚡'), name: 'Energy', what: 'Refill your ⚡ and keep merging', go: () => openEnergy() };
-        case 'treasure': return { icon: uiIcon('gem', '💎'), name: 'Gems & Chests', what: 'Gem packs and treasure chests', go: () => openShop() };
-        case 'deals': return { icon: uiIcon('sale', '🏷️'), name: 'Daily Deals', what: 'New bargains every day', go: openDailyDeals, hot: dealsWaiting() };
         // (Shown whenever ads may play here, also while the next one loads: a tap then says so.)
-        case 'well': return SalesAds.allowed() && { icon: uiIcon('ad', '📺'), name: 'Wishing Well',
+        case 'well': return wellShown() && { icon: uiIcon('ad', '📺'), name: 'Wishing Well',
             what: adsLeftToday() <= 0 ? 'Resting until tomorrow' : 'Watch a video, win a surprise prize!', go: openWell, hot: adsLeft() > 0 };
-        case 'missions': return { icon: uiIcon('jobs', '📋'), name: 'Missions', what: 'Daily tasks, and a chest when they\'re done', go: openDailyGoals, hot: dailyClaimable() > 0 };
-        case 'show': return ads && { icon: uiIcon('ad', '📺'), name: 'Showtime!', what: adsLeft() > 0 ? `Watch a show for ⚡${AD_ENERGY}` : 'Next show tomorrow', go: () => { if (adsLeft() > 0) { watchAdForEnergy(); refreshPlaces(); } else toast('Next show tomorrow!'); }, hot: adsLeft() > 0 };
+        case 'missions': return featureOpen('missions') && { icon: uiIcon('jobs', '📋'), name: 'Missions', what: 'Daily tasks, and a chest when they\'re done', go: openDailyGoals, hot: dailyClaimable() > 0 };
     }
     return null;
 }
@@ -4716,6 +4722,11 @@ function wellPrize(kind) {
 function marketIcon() {
     const face = (ASSETS.portraits || {}).shopkeeper;
     return face ? `<img class="market-face" src="${face}" alt="🏪">` : '🏪';
+}
+
+// The wishing well shows where ads may play, from its level on.
+function wellShown() {
+    return SalesAds.allowed() && featureOpen('well');
 }
 
 function syncShortcuts() {
@@ -4803,26 +4814,29 @@ function cheerPerson(who) {
 // A place comes into view: its people wave (or cheer, if you did something
 // for them while away), each a moment apart.
 function greetPlace(id) {
+    const wave = !placeWaved[id];
+    placeWaved[id] = true;
     document.querySelectorAll(`#scene-map .place-ui[data-place="${id}"] .place-person`).forEach((el, i) => {
         const who = el.dataset.who;
         setTimeout(() => {
             if (cheerLater.delete(who)) posePerson(who, ['cheer', 1000], ['clap', 1500]);
-            else if (!(personNow[who]?.until > Date.now())) posePerson(who, ['wave', 1400]);
+            else if (wave && !(personNow[who]?.until > Date.now())) posePerson(who, ['wave', 1400]);
         }, 150 + i * 220);
     });
 }
+const placeWaved = {}; // which places' people have waved this visit (once is enough)
 
-// Now and then, someone on screen strikes a pose.
+// Now and then (about every 20 seconds), someone on screen strikes a pose.
 setInterval(() => {
     if (currentScene !== 'map' || document.hidden) return;
     const idle = [...document.querySelectorAll('#scene-map .place-person.posed')].filter(el =>
         placeShown[el.closest('.place-ui').dataset.place] && !(personNow[el.dataset.who]?.until > Date.now()));
     const el = idle[Math.floor(Math.random() * idle.length)];
-    if (!el || Math.random() < 0.35) return;
+    if (!el || Math.random() < 0.5) return;
     const who = el.dataset.who, npc = npcs.find(n => n.id === who);
     const choices = npc?.request && !canFulfill(npc) ? ['ask', 'ask', 'think'] : who === 'shopkeeper' || who === 'mayor' ? ['point', 'think'] : ['think'];
     posePerson(who, [choices[Math.floor(Math.random() * choices.length)], 2200]);
-}, 3000);
+}, 10000);
 
 function addPlace(id, stage, ui) {
     const [bx, by, bw, bh] = plotBox(id), [, y] = cellXY(id), spots = PLACE_SPOTS[id];
@@ -4896,7 +4910,7 @@ function refreshPlaces() {
 // Who says hello in a place, and what.
 function placeGreeting(id) {
     if (id === 'market') {
-        const line = shopkeeperHint() || (dealsWaiting() ? 'Fresh Daily Deals on my cart today! Take a look.' : SHOPKEEPER_LINES[shopkeeperLine++ % SHOPKEEPER_LINES.length]);
+        const line = shopkeeperHint() || (dealsWaiting() ? 'Fresh Daily Deals in my shop today! Take a look.' : SHOPKEEPER_LINES[shopkeeperLine++ % SHOPKEEPER_LINES.length]);
         return { id: 'shopkeeper', who: KEEPER_NAME, at: PLACE_SPOTS.market.keeper, line };
     }
     const here = npc => PLACE_SPOTS.town.homes[npc.home];
@@ -4904,13 +4918,15 @@ function placeGreeting(id) {
     if (ready) return { id: ready.id, who: ready.name, at: here(ready), line: `You have my ${itemName(ready.request.mode, ready.request.tier)}! Tap me, and I will take it.` };
     const jobs = landTasks('town'), done = jobs.filter(taskDone).length, mayor = npcs.find(n => n.id === 'mayor');
     return { id: 'mayor', who: mayor.name, at: here(mayor),
-        line: done < jobs.length ? `Welcome to ${TOWN_NAME}! We fixed ${done} of ${jobs.length} things. The board has today's missions.` : `${TOWN_NAME} looks brand new, thanks to you! The board has today's missions.` };
+        line: (done < jobs.length ? `Welcome to ${TOWN_NAME}! We fixed ${done} of ${jobs.length} things.` : `${TOWN_NAME} looks brand new, thanks to you!`)
+            + (featureOpen('missions') ? ' The board has today\'s missions.' : '') };
 }
 
 // Its person speaks up (banners wait until they've had their say).
 function placeSay(id, again = false) {
     const twin = document.querySelector(`#scene-map .place-ui[data-place="${id}"]`);
     if (!twin || (placeSaid[id] && !again)) return;
+    if (!again && (toastLayer.querySelector('.toast:not(.going)') || document.querySelector('.fix-cheer'))) return; // one message at a time: later
     const greeting = placeGreeting(id);
     if (!greeting) return;
     placeSaid[id] = true;
@@ -6343,6 +6359,12 @@ const story = { intro: false, seen: [], ended: false, hints: [], guess: null, gu
 const KEEPER_NAME = 'Marigold';
 // A new game's first daily gift waits until the tutorial is over.
 let giftAfterTutorial = false;
+// When a story card was last up: two scenes come at least STORY_GAP_MS apart (the next waits on the map).
+const STORY_GAP_MS = 60000;
+let storyShownAt = 0;
+const storyRested = () => Date.now() - storyShownAt >= STORY_GAP_MS;
+// A new game started this visit: the daily gift waits for the next one.
+let firstVisit = false;
 
 function chapterOf(id) {
     return CHAPTERS.findIndex(c => c.jobs.includes(id));
@@ -6475,7 +6497,7 @@ function playScene(title, lines, extra = '', then = null, name = '') {
         words = `<p class="story-narration">${text}</p>`;
     }
     const rest = lines.slice(1);
-    const next = more => (more.length ? playScene(title, more, extra, then) : then && then());
+    const next = more => { storyShownAt = Date.now(); return more.length ? playScene(title, more, extra, then) : then && then(); };
     // A choice: each answer has its own reply, then the scene goes on.
     const actions = Array.isArray(answer)
         ? answer.map((c, i) => ({ label: c.label, primary: i === 0, half: answer.length > 2,
@@ -6682,11 +6704,11 @@ function syncStory() {
     const lastWord = !tutorial.done && TUTORIAL[tutorial.step]?.id === 'onward';
     if ((!tutorial.done && !lastWord) || !dialogEl.hidden || Date.now() < storyHoldUntil) return;
     // Never mid-merge: beats wait for the map, a place or the town.
-    if (storyQueue.length && !fixing && !isBoard(currentScene)) return playScene('📖', storyQueue.shift());
+    if (storyQueue.length && !fixing && !isBoard(currentScene)) return storyRested() ? playScene('📖', storyQueue.shift()) : undefined;
     if (!tutorial.done) return;
     if (giftAfterTutorial && !fixing && !isBoard(currentScene)) {
         giftAfterTutorial = false;
-        if (dailyAvailable()) return openDailyGift();
+        if (dailyAvailable() && !firstVisit) return openDailyGift();
     }
     if (currentScene !== 'map') return;
     const i = currentChapter();
@@ -6696,7 +6718,7 @@ function syncStory() {
             Track.event('story_end');
             playScene(`🎉 ${TOWN_NAME} saved!`, STORY_END);
         }
-    } else if (!story.seen.includes(i)) {
+    } else if (!story.seen.includes(i) && storyRested()) {
         story.seen.push(i);
         Track.event(`chapter_${i + 1}`);
         const end = i > 0 && CHAPTERS[i - 1].end; // the chapter before ends on its cliffhanger first
@@ -6958,6 +6980,7 @@ function thump(big = false) {
 // After a fix: who's happy and what it paid, floating over the place for a moment.
 function cheer(task, npc) {
     document.querySelectorAll('.fix-cheer').forEach(el => el.remove());
+    toastLayer.querySelectorAll('.toast').forEach(t => { t.classList.add('going'); setTimeout(() => t.remove(), 250); }); // the thank-you is the one message
     const el = document.createElement('div');
     el.className = 'fix-cheer';
     const happy = (ASSETS.cheer || {})[npc.id];
@@ -7407,14 +7430,32 @@ function celebrate(what) {
     confetti();
 }
 
+// One message at a time: a new one waits until the one showing has been up a moment
+// (TOAST_SEEN_MS), and while a thank-you bubble is up. Only the newest waits.
+const TOAST_SEEN_MS = 900;
+let toastWaiting = null, toastTimer = 0;
+
 function toast(message, kind = '') {
-    if ([...toastLayer.children].some(t => t.dataset.msg === message)) return; // already saying it
+    if ([...toastLayer.children].some(t => t.dataset.msg === message && !t.classList.contains('going'))) return; // already saying it
+    toastWaiting = { message, kind };
+    nextToast();
+}
+
+function nextToast() {
+    clearTimeout(toastTimer);
+    if (!toastWaiting) return;
+    const up = toastLayer.querySelector('.toast:not(.going)');
+    const wait = document.querySelector('.fix-cheer') ? 300 : up ? TOAST_SEEN_MS - (Date.now() - up.shownAt) : 0;
+    if (wait > 0) { toastTimer = setTimeout(nextToast, wait); return; }
+    if (up) { up.classList.add('going'); setTimeout(() => up.remove(), 250); }
+    const { message, kind } = toastWaiting;
+    toastWaiting = null;
     const el = document.createElement('div');
     el.dataset.msg = message;
     el.className = 'toast ' + kind;
     el.innerHTML = iconize(message); // the game's own words, with item pictures and icons
+    el.shownAt = Date.now();
     toastLayer.appendChild(el);
-    while (toastLayer.children.length > 2) toastLayer.firstChild.remove(); // never a pile over the board
     setTimeout(() => el.remove(), 2600);
 }
 
@@ -7458,7 +7499,7 @@ function goTo(scene) {
     closeDialog();
     document.querySelectorAll('.scene').forEach(el => { el.hidden = el.id !== `scene-${scene}`; });
     backBtn.hidden = scene === 'map';
-    chargeBtn.hidden = !isBoard(scene);
+    chargeBtn.hidden = !isBoard(scene) || !featureOpen('charge');
     syncShortcuts();
 
     if (scene === 'map') { titleEl.textContent = 'Farm'; renderMap(); }
@@ -7606,8 +7647,9 @@ function renderMap() {
 
     renderWorld(scene);
 
-    // The Fair's ribbon: while it's on, and a reminder of the next one.
-    if (quests.level >= FAIR_LEVEL) {
+    // The Fair's ribbon: while it's on, and a reminder of the next one (one that began
+    // before the Fair moved to a later level stays to its end).
+    if (quests.level >= FAIR_LEVEL || fairOpen()) {
         const ribbon = document.createElement('button');
         ribbon.className = 'fair-ribbon' + (fairOpen() ? ' open' : '');
         ribbon.id = 'btn-fair';
@@ -7622,16 +7664,16 @@ function renderMap() {
     const side = document.createElement('div');
     side.className = 'side-buttons';
     side.innerHTML = iconize(`
-        <button class="side-btn" id="btn-gift">${uiIcon('gift', '🎁')}<small>Gift</small>${dailyAvailable() ? '<span class="badge">!</span>' : ''}</button>
-        <button class="side-btn" id="btn-pass">${uiIcon('pass', '🎟️')}<small>Pass</small>${passClaimable() ? `<span class="badge">${passClaimable()}</span>` : ''}</button>
-        <button class="side-btn" id="btn-daily">${uiIcon('daily', '📅')}<small>Daily</small>${dailyClaimable() > 0 ? '<span class="badge">!</span>' : ''}</button>
-        <button class="side-btn" id="btn-jar">${uiIcon('jar', '🫙')}<small>💎${shop.jar}</small>${jarReady() ? '<span class="badge">!</span>' : ''}</button>
+        ${firstVisit ? '' : `<button class="side-btn" id="btn-gift">${uiIcon('gift', '🎁')}<small>Gift</small>${dailyAvailable() ? '<span class="badge">!</span>' : ''}</button>`}
+        ${featureOpen('pass') ? `<button class="side-btn" id="btn-pass">${uiIcon('pass', '🎟️')}<small>Pass</small>${passClaimable() ? `<span class="badge">${passClaimable()}</span>` : ''}</button>` : ''}
+        ${featureOpen('missions') ? `<button class="side-btn" id="btn-daily">${uiIcon('daily', '📅')}<small>Daily</small>${dailyClaimable() > 0 ? '<span class="badge">!</span>' : ''}</button>` : ''}
+        ${featureOpen('jar') ? `<button class="side-btn" id="btn-jar">${uiIcon('jar', '🫙')}<small>💎${shop.jar}</small>${jarReady() ? '<span class="badge">!</span>' : ''}</button>` : ''}
         <button class="side-btn" id="btn-settings"><span class="gear">⚙️</span><small>Settings</small></button>
         ${activeOffers().length ? `<button class="side-btn offer-btn" id="btn-offer">${uiIcon('offer', '🔥')}<small data-ready="${shop.offers[activeOffers()[0].id].until}">${formatDuration(shop.offers[activeOffers()[0].id].until - Date.now())}</small>${activeOffers().length > 1 ? `<span class="badge">${activeOffers().length}</span>` : ''}</button>` : ''}`);
-    side.querySelector('#btn-gift').addEventListener('click', openDailyGift);
-    side.querySelector('#btn-pass').addEventListener('click', openPass);
-    side.querySelector('#btn-daily').addEventListener('click', openDailyGoals);
-    side.querySelector('#btn-jar').addEventListener('click', openGemJar);
+    side.querySelector('#btn-gift')?.addEventListener('click', openDailyGift);
+    side.querySelector('#btn-pass')?.addEventListener('click', openPass);
+    side.querySelector('#btn-daily')?.addEventListener('click', openDailyGoals);
+    side.querySelector('#btn-jar')?.addEventListener('click', openGemJar);
     side.querySelector('#btn-settings').addEventListener('click', openSettings);
     const offerBtn = side.querySelector('#btn-offer');
     if (offerBtn) offerBtn.addEventListener('click', openOffers);
@@ -7641,7 +7683,7 @@ function renderMap() {
     const sale = firstLandForSale(), canBuy = sale && res.money >= AREAS[sale].cost;
     left.innerHTML = iconize(`
         <button class="side-btn shortcut" id="btn-market">${marketIcon()}<small>Market</small>${canBuy || dealsWaiting() ? '<span class="badge">!</span>' : ''}</button>
-        ${SalesAds.allowed() ? `<button class="side-btn shortcut well-btn" id="btn-well">${uiIcon('ad', '📺')}<small>Free prize</small></button>` : ''}`);
+        ${wellShown() ? `<button class="side-btn shortcut well-btn" id="btn-well">${uiIcon('ad', '📺')}<small>Free prize</small></button>` : ''}`);
     left.querySelector('#btn-market').addEventListener('click', () => goTo('market'));
     left.querySelector('#btn-well')?.addEventListener('click', openWell);
     scene.append(side, left, boardFab(worldLand), tasksFab('btn-quests'));
@@ -8507,11 +8549,11 @@ const GUIDES = [
                 target: () => mergePair(c => isFree(c) && isWorkingProducer(c) && producerLevel(c) < PRODUCER_MAX_LEVEL).map(i => cellItem(onBoard(), i)),
                 done: () => stats.upgrades > (guide?.start.upgrades ?? 0) }] },
     // The wishing well: there's always a prize, and you pick what kind.
-    { id: 'well', when: () => quests.level >= 2 && SalesAds.allowed() && !marked('well') && currentScene === 'map',
+    { id: 'well', when: () => wellShown() && !marked('well') && currentScene === 'map',
       steps: [{ scene: 'map', who: 'shopkeeper', text: 'Free prize! Watch a short video, then pick coins, gems or ⚡. How much? A surprise!',
                 target: () => q('#scene-map #btn-well'), done: () => marked('well') }] },
     // Super and Hyper: once you know your way around a board.
-    { id: 'charge', when: () => quests.level >= 3 && !marked('charge') && res.energy >= 20 && boardCell(isWorkingProducer) >= 0,
+    { id: 'charge', when: () => featureOpen('charge') && !marked('charge') && res.energy >= 20 && boardCell(isWorkingProducer) >= 0,
       steps: [{ scene: () => onBoard(), who: 'ruby', text: 'Tap ⚡ up here for Super: bigger things with every tap!',
                 target: () => chargeBtn, done: () => marked('charge') }] },
     { id: 'cobweb', when: () => webPair().length === 2,
@@ -8558,11 +8600,11 @@ const GUIDES = [
       steps: [{ scene: 'fix', who: 'ruby', text: 'Each land has areas. Tap a tab to jump between them.',
                 target: () => q('#scene-fix .zone-tabs button:not(.on)'), done: () => marked('tabs') }] },
     // Things waiting on the map.
-    { id: 'daily', when: () => dailyClaimable() > 0,
+    { id: 'daily', when: () => featureOpen('missions') && dailyClaimable() > 0,
       steps: [{ scene: 'map', who: 'mayor', lead: 'Daily goals done!', text: 'Today\'s goals are done: claim your chest!', target: () => q('#btn-daily'), done: () => marked('daily') }] },
-    { id: 'pass', when: () => passClaimable() > 0,
+    { id: 'pass', when: () => featureOpen('pass') && passClaimable() > 0,
       steps: [{ scene: 'map', who: 'poppy', lead: 'Pass rewards are waiting!', text: 'The Season Pass has rewards waiting for you!', target: () => q('#btn-pass'), done: () => marked('pass') }] },
-    { id: 'jar', when: () => jarReady(),
+    { id: 'jar', when: () => featureOpen('jar') && jarReady(),
       steps: [{ scene: 'map', who: 'finn', lead: 'Your Gem Jar is full!', text: 'Your Gem Jar is full of gems. Take a look!', target: () => q('#btn-jar'), done: () => marked('jar') }] },
     { id: 'flash', when: () => quests.level >= 3,
       steps: [{ scene: 'market', who: 'poppy', lead: 'New offers at the Market!', text: 'The Flash Sale has new offers every 6 hours!', target: () => q('#scene-market #btn-flash'), done: () => marked('flash') }] },
@@ -8821,7 +8863,7 @@ function openFairInfo() {
 function fillJar(n) {
     const before = shop.jar;
     shop.jar = Math.min(GEM_JAR.cap, shop.jar + n);
-    if (before < GEM_JAR.min && shop.jar >= GEM_JAR.min) toast(`🫙 Your Gem Jar has 💎${shop.jar}. Break it open on the map!`, 'good');
+    if (before < GEM_JAR.min && shop.jar >= GEM_JAR.min && featureOpen('jar')) toast(`🫙 Your Gem Jar has 💎${shop.jar}. Break it open on the map!`, 'good');
 }
 
 function jarReady() {
@@ -8938,10 +8980,10 @@ function checkSalesPause() {
     if (Date.now() - salesPauseAt > 5 * 60000) { salesPauseAt = 0; return; } // the moment has passed
     if (!quietOnMap() || storyQueue.length || pendingOffers.length || Date.now() < storyHoldUntil) return;
     salesPauseAt = 0;
-    const golden = pass.golden ? 0 : passProgress().level;
+    const golden = pass.golden || !featureOpen('pass') ? 0 : passProgress().level;
     const offer = activeOffers()[0];
     const ways = {
-        jar: jarReady() && { value: PRICE_USD[GEM_JAR.id], title: `🫙 ${GEM_JAR.name}`, label: `Break it open · ${GEM_JAR.price}`, wait: GEM_JAR.id, onClick: breakJar,
+        jar: featureOpen('jar') && jarReady() && { value: PRICE_USD[GEM_JAR.id], title: `🫙 ${GEM_JAR.name}`, label: `Break it open · ${GEM_JAR.price}`, wait: GEM_JAR.id, onClick: breakJar,
             body: `Your Gem Jar holds 💎${shop.jar}, all earned by you. Break it open and keep them!` },
         pass: golden > 0 && { value: PRICE_USD[GOLDEN_PASS.id], title: `🎟️ ${GOLDEN_PASS.name}`, label: `Unlock them · ${GOLDEN_PASS.price}`, wait: GOLDEN_PASS.id, onClick: () => buyGoldenPass(),
             body: `${golden} golden reward${golden > 1 ? 's are' : ' is'} waiting for you on the Season Pass. Unlock ${golden > 1 ? 'them all' : 'it'}, and get 💎${GOLDEN_PASS.gemsPerDay} a day too!` },
@@ -9097,7 +9139,7 @@ function addPassPoints(n) {
     const before = passProgress().level;
     pass.points += n;
     const after = passProgress().level;
-    if (after > before) toast(`🎟️ Pass level ${after}! Claim your reward on the map.`, 'good');
+    if (after > before && featureOpen('pass')) toast(`🎟️ Pass level ${after}! Claim your reward on the map.`, 'good');
 }
 
 // The Golden Pass's 💎 for today, once a day while it lasts.
@@ -9419,8 +9461,8 @@ function updateUI() {
     const mode = chargeMode();
     chargeBtn.textContent = mode.label;
     chargeBtn.title = mode.name;
-    chargeBtn.classList.toggle('on', settings.charge > 0);
-    chargeBtn.hidden = !isBoard(currentScene);
+    chargeBtn.classList.toggle('on', chargeMode().boost > 0);
+    chargeBtn.hidden = !isBoard(currentScene) || !featureOpen('charge');
 }
 
 // Countdowns on the board and in dialogs tick in place, so a tap isn't lost
@@ -9545,7 +9587,7 @@ function renderBoardHeader(mode) {
     const dock = document.createElement('div');
     dock.className = 'board-dock';
     dock.innerHTML = iconize(`<button class="dock-btn" id="dock-market-${mode}" title="Market">${marketIcon()}<small>Market</small></button>
-        ${SalesAds.allowed() ? `<button class="dock-btn well-btn${SalesAds.ready() && adsLeftToday() > 0 ? ' hot' : ''}" id="dock-well-${mode}" title="Wishing Well">${uiIcon('ad', '📺')}<small>Prize</small></button>` : ''}`);
+        ${wellShown() ? `<button class="dock-btn well-btn${SalesAds.ready() && adsLeftToday() > 0 ? ' hot' : ''}" id="dock-well-${mode}" title="Wishing Well">${uiIcon('ad', '📺')}<small>Prize</small></button>` : ''}`);
     dock.querySelector('.dock-btn').addEventListener('click', () => goTo('market'));
     dock.querySelector('.well-btn')?.addEventListener('click', openWell);
     header.prepend(dock);
@@ -9807,22 +9849,7 @@ function afterMerge(mode, index, made) {
             landed.push(at);
             toast(`🫧 A Double Bubble! Pop it for 💎${gems} before it's gone.`);
         }
-    } else if ((!made.type ? made.tier >= 2 : isProducer && made.level >= 2) && tutorial.done && adsLeft() > 0
-        && !grids[mode].some(c => c && c.type === 'bubble' && c.ad)) {
-        // An Ad Bubble: when the ad network has a well-paying ad ready, the sales
-        // director sometimes puts a copy in a bubble you pop by watching it.
-        const sale = Sales.adBubble();
-        if (sale) {
-            const inner = isProducer ? { type: 'shop', level: made.level } : { ...made };
-            const until = Date.now() + MONETIZE.placements.adBubble.minutes * 60000;
-            const at = spawnNear(mode, index, { type: 'bubble', inner, ad: true, sale: sale.id, until });
-            if (at === -1) Sales.forget(sale.id);
-            else {
-                landed.push(at);
-                toast(`📺 An Ad Bubble! Watch a short ad to keep the copy.`);
-            }
-        }
-    }
+    } // (Ad Bubbles no longer float up: one that already did can still be popped until it floats away.)
     const star = !made.type && made.tier >= 4 ? made.tier - 3 : isProducer && made.level >= 5 ? made.level - 4 : 0;
     if (star) {
         const at = spawnNear(mode, index, { type: 'xp', level: Math.min(star, CURRENCY.xp.values.length) });
@@ -11952,6 +11979,7 @@ Object.entries(ASSETS.kit || {}).forEach(([name, src]) => {
     document.getElementById(`scene-${id}`).style.backgroundImage = `url("${ASSETS.scenes[id]}")`;
 });
 if (layoutMode || !loadGame()) {
+    firstVisit = true;
     initTown(true);
     grids.barn = tutorialBoard(clutterBoard());
 }
