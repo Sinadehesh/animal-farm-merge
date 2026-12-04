@@ -492,11 +492,11 @@ const DAILY_CHEST = [{ money: 100, energy: 20 }, { energy: 50, gems: 5 }, { ches
 // milestones pay out as you reach them, and you race five townsfolk for the
 // top three prizes. The Fair board is cleared when it ends.
 const FAIR_LEVEL = 7;
-// What the map shows grows with you. A new farmer has the board, the jobs, the Market and
-// Settings; the daily gift comes on your second visit, and the rest one at a time as you
-// level up, quietly (no card): the wishing well, Missions, the Pass, the Gem Jar, the Fair
+// What the map shows grows with you. A new farmer has the board, the jobs, the Market,
+// Settings and the wishing well's Free prize; the daily gift comes on your second visit, and
+// the rest one at a time as you level up: Missions, the Pass, the Gem Jar, the Fair
 // (FAIR_LEVEL above). Super and Hyper wait for level 10: until then a tap is just a tap.
-const FEATURE_LEVEL = { well: 3, missions: 4, pass: 5, jar: 6, charge: 10 };
+const FEATURE_LEVEL = { well: 1, missions: 4, pass: 5, jar: 6, charge: 10 };
 const featureOpen = id => quests.level >= FEATURE_LEVEL[id];
 const FAIR_DAYS = 3; // Friday, Saturday, Sunday
 const FAIR_THEMES = [
@@ -1538,13 +1538,14 @@ function addXp(n) {
     updateUI();
 }
 
-// Levels 2 to 4 come quickly, so they get only the note at the top (with what they paid)
-// and the badge's shine: no card. From level 5 the card is back.
+// Levels 2 to 4 come quickly: they get the card only when a video can double what they paid
+// ("Double it!"); otherwise just the note at the top and the badge's shine. From level 5 the
+// card always comes.
 const QUIET_LEVELS = 4;
 
 function showLevelUp(level, reward) {
     if (level !== quests.level) return; // a later level-up has its own popup
-    if (level <= QUIET_LEVELS) {
+    if (level <= QUIET_LEVELS && !(adsLeft() > 0)) {
         sfx('fanfare', 'level');
         fxLevelUp();
         return;
@@ -8541,7 +8542,7 @@ const GUIDES = [
                 target: () => mergePair(c => isFree(c) && isWorkingProducer(c) && producerLevel(c) < PRODUCER_MAX_LEVEL).map(i => cellItem(onBoard(), i)),
                 done: () => stats.upgrades > (guide?.start.upgrades ?? 0) }] },
     // The wishing well: there's always a prize, and you pick what kind.
-    { id: 'well', when: () => wellShown() && !marked('well') && currentScene === 'map',
+    { id: 'well', when: () => wellShown() && quests.level >= 2 && !marked('well') && currentScene === 'map',
       steps: [{ scene: 'map', who: 'shopkeeper', text: 'Free prize! Watch a short video, then pick coins, gems or ⚡. How much? A surprise!',
                 target: () => q('#scene-map #btn-well'), done: () => marked('well') }] },
     // Super and Hyper: once you know your way around a board.
