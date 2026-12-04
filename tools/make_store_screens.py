@@ -13,12 +13,13 @@ ART = os.path.join(os.path.dirname(__file__), '..', 'assets', 'raw', 'icon_rose_
 os.makedirs(OUT, exist_ok=True)
 W, H = 1080, 1920
 SHOTS = [  # in the order Play shows them
-    ('note', 'Someone left you a secret note'),
+    ('fix', 'Fix up the farm with your friends'),
     ('board', 'Merge two to make something better'),
-    ('case', 'Who is the secret friend?'),
-    ('map', 'Fix up the old farm'),
-    ('letter', 'Save the valley from Mr. Grimsby'),
+    ('note', 'Someone in town is lying to you'),
+    ('night', 'Everyone here has a secret'),
     ('town', 'Bring Sunnyvale back to life'),
+    ('flowers', 'Grow the rarest flowers in the valley'),
+    ('letter', 'Save the valley from Mr. Grimsby'),
 ]
 
 # Background: the roses-only corner of the icon art, blurred and darkened.
