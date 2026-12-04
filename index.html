@@ -1561,7 +1561,7 @@
         .fix-spot.to-build.later { opacity: 0.45; }
         @keyframes twinkle { 0%, 100% { scale: 0.85; opacity: 0.75; } 50% { scale: 1.08; opacity: 1; } }
         .scene { transition: transform 0.5s ease-in-out; }
-        .scene.fix-zoom { transform: scale(1.6); }
+        .scene.fix-zoom { transform: scale(var(--fix-scale, 1.6)); }
         body.busy { pointer-events: none; }
         .fix-place.level-up img { animation: level-up 0.9s ease-out; }
         @keyframes level-up { 0% { filter: brightness(3) saturate(0); transform: scale(0.92); } 60% { transform: scale(1.06); } 100% { filter: none; transform: scale(1); } }
@@ -1627,6 +1627,11 @@
             animation: popIn 0.4s cubic-bezier(.3, 1.6, .5, 1), fadeOut 0.4s 1.4s forwards;
             pointer-events: none;
         }
+        .fix-banner.high { top: 15%; }
+        .reward-uses { list-style: none; margin: 2cqw 0 0; padding: 0; display: grid; gap: 1.2cqw; text-align: left; }
+        .reward-uses li { display: flex; align-items: baseline; gap: 2.5cqw; padding: 1.4cqw 3cqw; border-radius: 2.5cqw; background: #fff8e4; box-shadow: inset 0 0 0 0.4cqw rgba(176,138,80,0.3); font-size: max(12px, 3.6cqw); line-height: 1.3; }
+        .reward-uses b { flex: none; white-space: nowrap; }
+        .reward-uses span { color: #6b5233; }
         .fix-call {
             position: absolute;
             left: 3%;
@@ -1727,6 +1732,10 @@
         .dialog-backdrop.sheet .dialog-art { width: 20cqw; margin-top: -12cqw; }
         .dialog-backdrop.sheet .dialog-art.face, .dialog-backdrop.sheet .dialog-art.bust { width: auto; height: 21cqw; margin-top: -14cqw; }
         @keyframes sheet-up { from { translate: 0 110%; } }
+        /* The person on a job: what they ask for, and what they give you back for the fix. */
+        .job-ask { margin: 0 0 2.5cqw; padding: 2cqw 3cqw; border-radius: 3cqw; background: #fff8e4; box-shadow: inset 0 0 0 0.4cqw rgba(176, 138, 80, 0.35);
+            font-size: max(12px, 3.7cqw); line-height: 1.35; text-align: left; }
+        .job-ask .inline-item { height: 5.4cqw; vertical-align: -1.4cqw; }
         .sheet-progress { display: flex; align-items: center; gap: 2cqw; margin: 1cqw 0 3cqw; font-size: max(12px, 3.6cqw); }
         .sheet-progress .quest-bar { flex: 1; height: 3.4cqw; }
         .sheet-progress .ui-icon { width: 7cqw; height: 7cqw; }
@@ -1897,6 +1906,10 @@
         .need-count { position: absolute; right: -1.2cqw; bottom: -1.2cqw; min-width: 4.4cqw; padding: 0 0.7cqw; border-radius: 2.4cqw; background: #fff;
             border: 0.4cqw solid #d9bb86; font-size: 2.3cqw; line-height: 3.4cqw; font-weight: 900; color: #6b4527; text-align: center; }
         .want.met .need-count { background: #3cb94a; border-color: #2e8c3c; color: #fff; }
+        /* An order for more than one thing: the face, then each thing (a tick once it's on the board). */
+        .board .order-card.npc-multi { width: auto; min-width: 22cqw; }
+        .board .order-card.npc-multi .order-who .face { width: 10.5cqw; height: 10.5cqw; }
+        .board .order-card.npc-multi .order-who .want { margin-left: 0; }
         .board .no-orders { padding: 0 3%; }
         /* A working producer wears a ⚡: tapping it costs energy. */
         .item.working::before {
@@ -2074,6 +2087,13 @@
         #scene-map { --folk-light: contrast(0.82) brightness(1.08) sepia(0.22) saturate(1);
             --townsfolk-light: contrast(0.76) brightness(1.12) sepia(0.32) saturate(1.05); }
         #scene-map .hero-body img { filter: var(--folk-light); }
+        /* The person whose job it is, standing by Clara while she fixes it (addHelper in game.js). */
+        .fix-helper { position: absolute; z-index: 149; translate: -50% 0; pointer-events: none; transform-origin: 50% 100%; animation: hero-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); }
+        .fix-helper::before { content: ''; position: absolute; left: 15%; right: 15%; bottom: -3%; height: 8%; border-radius: 50%; background: rgba(40, 30, 10, 0.28); filter: blur(2px); }
+        .fix-helper img { position: relative; display: block; height: 100%; width: auto; filter: var(--townsfolk-light); }
+        .fix-helper.cheer img { animation: hero-hop 0.42s ease-out 3; transform-origin: 50% 100%; }
+        body.night #scene-map .fix-helper img { filter: var(--townsfolk-light) brightness(0.6) saturate(0.8); }
+        .fix-helper.leaving { transition: opacity 0.4s ease, scale 0.4s ease; opacity: 0; scale: 0.9; }
         #scene-map .place-person > img { filter: var(--townsfolk-light); transition: filter 1.8s ease; }
         body.night #scene-map .place-person > img { filter: var(--townsfolk-light) brightness(0.6) saturate(0.8); }
         @media (prefers-reduced-motion: reduce) { #scene-map .place-person > img { transition: none; } }
@@ -2507,8 +2527,8 @@
         <div id="toasts" aria-live="polite"></div>
     </main>
 
-    <script src="assets.js?v=202612040848"></script>
-    <script src="monetize.js?v=202612040848"></script>
-    <script src="game.js?v=202612040848"></script>
+    <script src="assets.js?v=202612041223"></script>
+    <script src="monetize.js?v=202612041223"></script>
+    <script src="game.js?v=202612041223"></script>
 </body>
 </html>

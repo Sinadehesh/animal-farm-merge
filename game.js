@@ -380,9 +380,18 @@ const PASS_REWARDS = [
 // first order of a new game always does, so players learn to merge parts early.
 const PRODUCER_REWARD_CHANCE = 0.25;
 
-// What selling an item pays, by tier (Merge Mansion's sell table). Far less than
-// orders pay on purpose: selling is for clearing space, orders are for money.
-const SELL_PRICES = [1, 2, 4, 6, 12, 25, 51, 102, 205, 410, 820, 1640];
+// A bigger thing is worth more than the two it's made of: from tier 3, each step up is worth 2.5
+// times the one before (2 for the merge, and 1.25 on top), so merging up always pays better than
+// handing in or selling small things. Orders pay a board's `pay` times this.
+const TIER_BONUS = 1.25;
+function tierValue(tier) {
+    return 2 ** tier * TIER_BONUS ** Math.max(0, tier - 2);
+}
+
+// What selling an item pays, by tier: Merge Mansion's sell table, with the same 1.25 a step on top
+// from tier 3 (tierValue). Far less than orders pay on purpose: selling is for clearing space,
+// orders are for money.
+const SELL_PRICES = [1, 2, 4, 8, 19, 49, 125, 311, 782, 1955, 4888, 12220];
 
 // Gems to dust the cobwebs off an item instead of merging into it, by its level:
 // Merge Mansion's dusting prices (the median across its chains). It's meant to
@@ -1465,6 +1474,32 @@ function rewardText(r) {
     ].filter(Boolean).join(' ');
 }
 
+// What each thing you get is for, in a few words: one row each (the same things given twice added
+// up), for the cards that hand rewards out. A part with a `mode` is named as that board's part.
+const CHEST_HAS = { coin: 'coins', energy: 'energy', gem: 'gems', part: 'parts', tool: 'tools' };
+function rewardUses(...rewards) {
+    rewards = rewards.filter(Boolean);
+    const rows = new Map(), and = list => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0]);
+    const add = (key, n, what, use) => { const row = rows.get(key) || { n: 0, what, use }; row.n += n; rows.set(key, row); };
+    const sum = k => rewards.reduce((n, r) => n + (r[k] || 0), 0);
+    if (sum('money')) add('money', 1, `💵 ${sum('money')}`, 'buys land, Growth Guides and Manuals');
+    if (sum('gems')) add('gems', 1, `💎 ${sum('gems')}`, 'skips waits and buys energy');
+    if (sum('energy')) add('energy', 1, `⚡ ${sum('energy')}`, 'taps producers to make items');
+    rewards.forEach(r => {
+        if (r.part) add(`part${r.part}`, 1, r.mode ? itemLabel(r.mode, { type: 'shop', level: r.part }) : `${partIcon(r.part)} Lv${r.part} ${r.part >= FIRST_WORKING_LEVEL ? 'producer' : 'part'}`,
+            r.part >= FIRST_WORKING_LEVEL ? 'tap it to make new items' : 'merge parts to build a producer');
+        if (r.timeSkip) add(`skip${r.timeSkip}`, 1, `⏳ ${BOOSTERS.skip.values[r.timeSkip - 1]}h skip`, 'ends producer waits on its board');
+        if (r.chest) add(`chest${r.chest}`, 1, `🧰 ${CHESTS[r.chest].name}`,
+            `opens into ${and([...new Set(CHESTS[r.chest].levels.flatMap(l => l.contents.map(c => CHEST_HAS[c[0]])))].filter(Boolean))}`);
+        if (r.item) add(`item${JSON.stringify(r.item)}`, 1, itemLabel(deliveryBoard(), r.item), 'use it for orders and jobs');
+        if (r.fairBoost) add('fair', r.fairBoost, '', 'doubles your Fair points');
+    });
+    if (sum('xp')) add('xp', 1, `⭐ ${sum('xp')}`, 'fills your star bar to level up');
+    const list = [...rows].map(([key, { n, what, use }]) =>
+        `<li><b>${key === 'fair' ? `🎪 ${n}m` : `${what}${n > 1 && !['money', 'gems', 'energy', 'xp'].includes(key) ? ` ×${n}` : ''}`}</b><span>${use}</span></li>`);
+    return list.length ? `<ul class="reward-uses">${list.join('')}</ul>` : '';
+}
+
 // Pays a reward. A producer part or a chest goes into the 🎁 of a random board
 // you own; a Time Skip into the 🎁 of your slowest board, where it saves the most.
 function grantReward(r, title) {
@@ -1557,7 +1592,7 @@ function showLevelUp(level, reward) {
     showDialog({
         title: `⭐ Level ${level}!`,
         body: `<p class="big-count">⭐ ${level}</p>
-               <p><b>Rewards:</b> ${rewardText(reward)}</p>
+               ${rewardUses(reward)}
                ${land ? `<p>The <b>${AREAS[land].name}</b> is now for sale at the Market!</p>` : ''}`,
         actions: [adsLeft() > 0 ? { label: `${uiIcon('ad', '📺')} Double it!`, primary: true, onClick: () => showRewardedAd(() => {
                 shop.adsWatched++;
@@ -1595,7 +1630,7 @@ const TASKS = [
     // Barnyard (day 1): the tutorial's first fix, then two threads that join.
     { id: 'barn1', land: 'barn', zone: 'barnyard', at: [18, 46], look: ['planks', ''], name: 'Clear the planks', who: 'mayor', xp: 1, needs: [{ stat: 'boxes', n: 1 }], line: 'Great job!' },
     { id: 'barn2', land: 'barn', zone: 'barnyard', at: [35, 61], look: ['weeds', ''], after: ['barn1'],
-      name: 'Pull the weeds', who: 'hattie', xp: 1, needs: [{ item: 'barn', tier: 0, n: 2 }], line: 'Weeds gone!' },
+      name: 'Pull the weeds', who: 'hattie', xp: 1, needs: [{ item: 'barn', tier: 3, n: 1 }], line: 'Weeds gone!' },
     { id: 'barn3', land: 'barn', zone: 'barnyard', at: [22, 86], look: ['branch', ''], after: ['barn1'],
       name: 'Move the fallen branch', who: 'ruby', xp: 1, needs: [{ item: 'tools', tier: 1, n: 1 }], line: 'Heave!' },
     { id: 'barn4', land: 'barn', zone: 'barnyard', at: [7, 33], look: ['feedbin_broken', 'feedbin'], after: ['barn2'],
@@ -1605,7 +1640,7 @@ const TASKS = [
     { id: 'barn6', land: 'barn', zone: 'barnyard', at: [72, 75], look: ['wheelbarrow_broken', 'wheelbarrow'], after: ['barn4', 'barn5'],
       name: 'Fix the wheelbarrow', who: 'hattie', xp: 2, needs: [{ item: 'tools', tier: 3, n: 1 }], line: 'It rolls!' },
     { id: 'barn7', land: 'barn', zone: 'barnyard', at: [88, 50], look: ['pump_broken', 'pump'], after: ['barn6'],
-      name: 'Clean the water pump', who: 'hattie', xp: 2, needs: [{ item: 'tools', tier: 3, n: 1 }, { item: 'barn', tier: 1, n: 1 }], line: 'Fresh water!' },
+      name: 'Clean the water pump', who: 'hattie', xp: 2, needs: [{ item: 'tools', tier: 3, n: 1 }, { item: 'barn', tier: 3, n: 1 }], line: 'Fresh water!' },
     { id: 'barn8', land: 'barn', zone: 'barnyard', at: [18, 76], look: ['junk', 'firewood'], after: ['barn6'],
       name: 'Haul away the junk', who: 'mayor', xp: 2, needs: [{ stat: 'sold', n: 3 }], line: 'Much tidier!' },
     { id: 'barn9', land: 'barn', zone: 'barnyard', at: [70, 31], look: ['', 'lantern'], after: ['barn7'],
@@ -1613,24 +1648,24 @@ const TASKS = [
     { id: 'barn10', land: 'barn', zone: 'barnyard', at: [90, 86], look: ['', 'mailbox'], after: ['barn8'],
       name: 'Put up a mailbox', who: 'crane', xp: 3, needs: [{ item: 'tools', tier: 4, n: 1 }], line: 'A mailbox! Now I can write you letters.' },
     { id: 'barn11', land: 'barn', zone: 'barnyard', at: [55, 89], look: ['', 'tulips'], after: ['barn9', 'barn10', 'barn28', 'barn29'], reward: { chest: 'brown' },
-      name: 'Plant tulips', who: 'hattie', xp: 4, needs: [{ item: 'barn', tier: 3, n: 1 }, { item: 'barn', tier: 1, n: 2 }], line: 'Pretty!' },
+      name: 'Plant tulips', who: 'hattie', xp: 4, needs: [{ item: 'barn', tier: 3, n: 2 }], line: 'Pretty!' },
     // Hen House (day 2)
     { id: 'hen1', land: 'barn', zone: 'henhouse', at: [50, 66], look: ['straw_mess', ''],
       name: 'Sweep up the old straw', who: 'hattie', xp: 2, needs: [{ stat: 'webs', n: 3 }], line: 'So clean!' },
     { id: 'hen2', land: 'barn', zone: 'henhouse', at: [84, 50], look: ['sacks', ''],
       name: 'Clear out the old sacks', who: 'crane', xp: 2, needs: [{ stat: 'sold', n: 2 }], line: 'Sell the old stuff. Money fixes everything!' },
     { id: 'hen3', land: 'barn', zone: 'henhouse', at: [50, 44], look: ['nest_empty', 'nest_chicks'], after: ['hen1'],
-      name: 'Fix the nest', who: 'hattie', xp: 3, needs: [{ item: 'barn', tier: 2, n: 2 }], line: 'So cute!' },
+      name: 'Fix the nest', who: 'hattie', xp: 3, needs: [{ item: 'barn', tier: 3, n: 1 }], line: 'So cute!' },
     { id: 'hen4', land: 'barn', zone: 'henhouse', at: [18, 40], look: ['wire_torn', 'wire_fixed'], after: ['hen2'],
       name: 'Patch the chicken wire', who: 'ruby', xp: 3, needs: [{ item: 'tools', tier: 3, n: 2 }], line: 'No foxes!' },
     { id: 'hen5', land: 'barn', zone: 'henhouse', at: [20, 60], look: ['trough_empty', 'trough_full'], after: ['hen1'],
-      name: 'Fill the water trough', who: 'hattie', xp: 3, needs: [{ item: 'barn', tier: 1, n: 3 }], line: 'Splash!' },
+      name: 'Fill the water trough', who: 'hattie', xp: 3, needs: [{ item: 'barn', tier: 3, n: 1 }], line: 'Splash!' },
     { id: 'hen6', land: 'barn', zone: 'henhouse', at: [62, 30], look: ['perch_broken', 'hen_perch'], after: ['hen3'],
       name: 'Fix the perch', who: 'ruby', xp: 4, needs: [{ item: 'tools', tier: 4, n: 1 }], line: 'Perfect!' },
     { id: 'hen7', land: 'barn', zone: 'henhouse', at: [25, 70], look: ['feeder_rusty', 'feeder'], after: ['hen4', 'hen5'],
       name: 'Fix the feeder', who: 'hattie', xp: 4, needs: [{ item: 'barn', tier: 3, n: 1 }, { item: 'tools', tier: 2, n: 1 }], line: 'Yum!' },
     { id: 'hen8', land: 'barn', zone: 'henhouse', at: [86, 73], look: ['basket_empty', 'basket_eggs'], after: ['hen6'], reward: { chest: 'brown' },
-      name: 'Fill the egg basket', who: 'hattie', xp: 4, needs: [{ item: 'barn', tier: 1, n: 4 }], line: 'Eggs! Yay!' },
+      name: 'Fill the egg basket', who: 'hattie', xp: 4, needs: [{ item: 'barn', tier: 3, n: 1 }], line: 'Eggs! Yay!' },
     { id: 'hen9', land: 'barn', zone: 'henhouse', at: [70, 86], look: ['', 'coop'], after: ['hen7'],
       name: 'Build a little coop', who: 'ruby', xp: 5, needs: [{ item: 'tools', tier: 4, n: 1 }, { item: 'tools', tier: 1, n: 2 }], line: 'A new home!' },
     { id: 'hen10', land: 'barn', zone: 'henhouse', at: [32, 86], look: ['', 'nestbox'], after: ['hen8', 'hen9', 'barn46', 'barn47'], reward: { chest: 'blue' },
@@ -1639,7 +1674,7 @@ const TASKS = [
     { id: 'big1', land: 'barn', zone: 'bigbarn', at: [40, 57], look: ['counter_broken', 'counter'],
       name: 'Mend the broken table', who: 'ruby', xp: 5, needs: [{ item: 'tools', tier: 4, n: 1 }, { item: 'barn', tier: 4, n: 1 }], line: 'Good as new!' },
     { id: 'big2', land: 'barn', zone: 'bigbarn', at: [70, 69], look: ['scrolls_spilled', ''],
-      name: 'Pick up the spilled scrolls', who: 'hattie', xp: 5, needs: [{ item: 'barn', tier: 3, n: 2 }], line: 'Tidy!' },
+      name: 'Pick up the spilled scrolls', who: 'hattie', xp: 5, needs: [{ item: 'barn', tier: 4, n: 1 }], line: 'Tidy!' },
     { id: 'big3', land: 'barn', zone: 'bigbarn', at: [65, 32], look: ['shelf_broken', 'shelf'], after: ['big1'],
       name: 'Fix the old shelves', who: 'ruby', xp: 5, needs: [{ stat: 'upgrades', n: 1 }], line: 'Sturdy!' },
     { id: 'big4', land: 'barn', zone: 'bigbarn', at: [86, 61], look: ['sacks_spilled', 'sacks_stacked'], after: ['big2'],
@@ -1649,7 +1684,7 @@ const TASKS = [
     { id: 'big6', land: 'barn', zone: 'bigbarn', at: [36, 74], look: ['basket_tipped', 'basket_full'], after: ['big4'],
       name: 'Mend the basket', who: 'mayor', xp: 7, needs: [{ item: 'tools', tier: 5, n: 1 }], line: 'Cozy!' },
     { id: 'big7', land: 'barn', zone: 'bigbarn', at: [15, 36], look: ['crate_empty', 'crate_full'], after: ['big5', 'big6'],
-      name: 'Fill the crates', who: 'hattie', xp: 8, needs: [{ item: 'barn', tier: 5, n: 1 }, { item: 'barn', tier: 3, n: 1 }], line: 'Full up!' },
+      name: 'Fill the crates', who: 'hattie', xp: 8, needs: [{ item: 'barn', tier: 5, n: 2 }], line: 'Full up!' },
     { id: 'big8', land: 'barn', zone: 'bigbarn', at: [62, 92], look: ['rug_torn', 'rug'], after: ['big7', 'barn64', 'barn65'], reward: { chest: 'blue' },
       name: 'Weave a new rug', who: 'hattie', xp: 10, needs: [{ item: 'barn', tier: 6, n: 1 }, { item: 'tools', tier: 5, n: 1 }], line: 'Beautiful!' },
     // Crop Field (day 3): bought first, then its three areas.
@@ -1666,7 +1701,7 @@ const TASKS = [
     { id: 'farm6', land: 'farm', zone: 'fieldgate', at: [55, 70], look: ['gate_broken', 'gate'], after: ['farm4', 'farm5'],
       name: 'Fix the gate', who: 'ruby', xp: 4, needs: [{ item: 'tools', tier: 3, n: 1 }], line: 'Nice gate!' },
     { id: 'farm7', land: 'farm', zone: 'fieldgate', at: [70, 48], look: ['seedcart_tipped', 'seedcart'], after: ['farm6'],
-      name: 'Set the seed cart right', who: 'hattie', xp: 4, needs: [{ item: 'farm', tier: 1, n: 3 }], line: 'Seeds!' },
+      name: 'Set the seed cart right', who: 'hattie', xp: 4, needs: [{ item: 'farm', tier: 3, n: 1 }], line: 'Seeds!' },
     { id: 'farm8', land: 'farm', zone: 'fieldgate', at: [15, 25], look: ['plough_rusty', 'plough'], after: ['farm6'],
       name: 'Clean up the old plow', who: 'ruby', xp: 5, needs: [{ item: 'garden', tier: 3, n: 1 }], line: 'Shiny!' },
     { id: 'farm9', land: 'farm', zone: 'fieldgate', at: [52, 17], look: ['birdhouse_broken', 'birdhouse'], after: ['farm7'],
@@ -1682,13 +1717,13 @@ const TASKS = [
     { id: 'farm14', land: 'farm', zone: 'berryrows', at: [30, 66], look: ['netting_tangled', 'netting'], after: ['farm12'],
       name: 'Untangle the netting', who: 'hattie', xp: 6, needs: [{ item: 'garden', tier: 2, n: 1 }], line: 'No birds!' },
     { id: 'farm15', land: 'farm', zone: 'berryrows', at: [80, 60], look: ['molehole', ''], after: ['farm13'],
-      name: 'Fill in the mole hole', who: 'ruby', xp: 6, needs: [{ item: 'garden', tier: 1, n: 1 }, { item: 'farm', tier: 0, n: 2 }], line: 'Bye, mole!' },
+      name: 'Fill in the mole hole', who: 'ruby', xp: 6, needs: [{ item: 'garden', tier: 1, n: 1 }, { item: 'farm', tier: 3, n: 1 }], line: 'Bye, mole!' },
     { id: 'farm16', land: 'farm', zone: 'berryrows', at: [85, 78], look: ['weeds_straw', 'straw_mulch'], after: ['farm14'],
       name: 'Spread fresh straw', who: 'hattie', xp: 7, needs: [{ stat: 'sold', n: 3 }], line: 'Cozy beds!' },
     { id: 'farm17', land: 'farm', zone: 'berryrows', at: [35, 90], look: ['baskets_tipped', 'baskets_berries'], after: ['farm15', 'farm16'],
       name: 'Fill the baskets', who: 'hattie', xp: 7, needs: [{ item: 'farm', tier: 3, n: 2 }], line: 'Yum!' },
     { id: 'farm18', land: 'farm', zone: 'berryrows', at: [44, 10], look: ['stand_broken', 'stand'], after: ['farm17', 'farm63', 'farm64'], reward: { chest: 'blue' },
-      name: 'Open the berry stand', who: 'mayor', xp: 8, needs: [{ item: 'tools', tier: 4, n: 1 }, { item: 'farm', tier: 3, n: 1 }], line: 'Fresh berries!' },
+      name: 'Open the berry stand', who: 'mayor', xp: 8, needs: [{ item: 'tools', tier: 4, n: 1 }, { item: 'farm', tier: 4, n: 1 }], line: 'Fresh berries!' },
     { id: 'farm19', land: 'farm', zone: 'orchard', at: [55, 47], look: ['branch_big', ''],
       name: 'Clear the fallen branch', who: 'ruby', xp: 8, needs: [{ item: 'garden', tier: 3, n: 1 }], line: 'Timber!' },
     { id: 'farm20', land: 'farm', zone: 'orchard', at: [45, 53], look: ['apples_rotten', 'apples_basket'],
@@ -1716,14 +1751,14 @@ const TASKS = [
     { id: 'hay2', land: 'hay', zone: 'meadow', at: [45, 47], look: ['🕸️', ''], after: ['hay1'],
       name: 'Clear out the old straw', who: 'hattie', xp: 5, needs: [{ stat: 'webs', n: 4 }], line: 'Fresh straw!' },
     { id: 'hay3', land: 'hay', zone: 'meadow', at: [78, 66], look: ['🍂', '🌾'], after: ['hay1'],
-      name: 'Tie the first bundles', who: 'hattie', xp: 6, needs: [{ item: 'hay', tier: 2, n: 2 }], line: 'Neat bundles!' },
+      name: 'Tie the first bundles', who: 'hattie', xp: 6, needs: [{ item: 'hay', tier: 3, n: 1 }], line: 'Neat bundles!' },
     { id: 'hay7', land: 'hay', zone: 'meadow', at: [55, 32], look: ['🍂', ''], after: ['hay2'],
       name: 'Rake the path', who: 'hattie', xp: 6, needs: [{ item: 'garden', tier: 3, n: 1 }], line: 'Tidy path!' },
     { id: 'hay8', land: 'hay', zone: 'meadow', at: [15, 60], look: ['🚧', '🪵'], after: ['hay3'],
       name: 'Fence the vegetable beds', who: 'ruby', xp: 7, needs: [{ item: 'wood', tier: 2, n: 2 }], line: 'Keep out, bunnies!' },
-    { id: 'hay9', land: 'hay', zone: 'meadow', at: [35, 20], look: ['🐑', '🐑'], after: ['hay7'], name: 'Shear the sheep', who: 'hattie', xp: 7, needs: [{ item: 'garden', tier: 2, n: 1 }, { item: 'hay', tier: 1, n: 2 }], line: 'Baa!' },
+    { id: 'hay9', land: 'hay', zone: 'meadow', at: [35, 20], look: ['🐑', '🐑'], after: ['hay7'], name: 'Shear the sheep', who: 'hattie', xp: 7, needs: [{ item: 'garden', tier: 2, n: 1 }, { item: 'hay', tier: 3, n: 1 }], line: 'Baa!' },
     { id: 'hay10', land: 'hay', zone: 'meadow', at: [85, 50], look: ['🟫', '🌱'], after: ['hay8'],
-      name: 'Plant the beds', who: 'hattie', xp: 8, needs: [{ item: 'garden', tier: 1, n: 2 }, { item: 'hay', tier: 0, n: 3 }], line: 'Grow!' },
+      name: 'Plant the beds', who: 'hattie', xp: 8, needs: [{ item: 'garden', tier: 1, n: 2 }, { item: 'hay', tier: 3, n: 1 }], line: 'Grow!' },
     { id: 'hay11', land: 'hay', zone: 'meadow', at: [88, 84], look: ['🥀', '🧑‍🌾'], after: ['hay9', 'hay10'],
       name: 'Dress up the scarecrow', who: 'ruby', xp: 8, needs: [{ item: 'hay', tier: 3, n: 1 }, { item: 'tools', tier: 1, n: 1 }], line: 'Dapper!' },
     { id: 'hay12', land: 'hay', zone: 'meadow', at: [80, 38], look: ['🍂', '🍎'], after: ['hay11', 'hay44', 'hay45'], reward: { chest: 'brown' },
@@ -1732,11 +1767,11 @@ const TASKS = [
     { id: 'hay13', land: 'hay', zone: 'stables', at: [50, 28], look: ['🧲', ''],
       name: 'Pick up the old horseshoes', who: 'hattie', xp: 8, needs: [{ item: 'garden', tier: 0, n: 2 }], line: 'Lucky!' },
     { id: 'hay4', land: 'hay', zone: 'stables', at: [30, 34], look: ['🌾', '🟫'],
-      name: 'Stack the bales', who: 'ruby', xp: 10, needs: [{ item: 'wood', tier: 2, n: 2 }, { item: 'hay', tier: 3, n: 1 }], line: 'Stacked!' },
+      name: 'Stack the bales', who: 'ruby', xp: 10, needs: [{ item: 'wood', tier: 2, n: 2 }, { item: 'hay', tier: 4, n: 1 }], line: 'Stacked!' },
     { id: 'hay14', land: 'hay', zone: 'stables', at: [45, 48], look: ['🚧', '🪵'], after: ['hay13'],
       name: 'Mend the paddock fence', who: 'ruby', xp: 9, needs: [{ item: 'wood', tier: 3, n: 1 }, { item: 'tools', tier: 2, n: 1 }], line: 'Good fence!' },
     { id: 'hay15', land: 'hay', zone: 'stables', at: [40, 80], look: ['🕳️', ''], after: ['hay4'],
-      name: 'Fill the mud holes', who: 'hattie', xp: 9, needs: [{ item: 'hay', tier: 1, n: 3 }, { item: 'garden', tier: 1, n: 1 }], line: 'No more mud!' },
+      name: 'Fill the mud holes', who: 'hattie', xp: 9, needs: [{ item: 'hay', tier: 4, n: 1 }, { item: 'garden', tier: 1, n: 1 }], line: 'No more mud!' },
     { id: 'hay16', land: 'hay', zone: 'stables', at: [20, 24], look: ['🚪', '🚪'], after: ['hay14'],
       name: 'Fix the stall doors', who: 'ruby', xp: 10, needs: [{ item: 'tools', tier: 3, n: 1 }, { item: 'wood', tier: 2, n: 1 }], line: 'Click!' },
     { id: 'hay17', land: 'hay', zone: 'stables', at: [60, 62], look: ['🛁', '💧'], after: ['hay15'],
@@ -1747,13 +1782,13 @@ const TASKS = [
     { id: 'hay5', land: 'hay', zone: 'stables', at: [50, 14], look: ['🏚️', '🏠'], after: ['hay19', 'hay62', 'hay63'], reward: { chest: 'blue' },
       name: 'Repair the hay loft', who: 'ruby', xp: 12, needs: [{ item: 'hay', tier: 5, n: 1 }, { item: 'wood', tier: 4, n: 1 }], line: 'Good as new!' },
     // Windmill: torn sails, a door off its hinges, sacks everywhere.
-    { id: 'hay20', land: 'hay', zone: 'windmill', at: [35, 58], look: ['🎒', ''], name: 'Pick up the spilled sacks', who: 'hattie', xp: 10, needs: [{ item: 'hay', tier: 2, n: 3 }], line: 'All picked up!' },
+    { id: 'hay20', land: 'hay', zone: 'windmill', at: [35, 58], look: ['🎒', ''], name: 'Pick up the spilled sacks', who: 'hattie', xp: 10, needs: [{ item: 'hay', tier: 5, n: 1 }], line: 'All picked up!' },
     { id: 'hay21', land: 'hay', zone: 'windmill', at: [72, 44], look: ['🌿', ''],
       name: 'Pull the weeds by the walls', who: 'hattie', xp: 10, needs: [{ item: 'garden', tier: 1, n: 2 }], line: 'Weeds gone!' },
     { id: 'hay22', land: 'hay', zone: 'windmill', at: [40, 51], look: ['🚪', '🚪'], after: ['hay20'],
       name: 'Hang the door back on', who: 'ruby', xp: 11, needs: [{ item: 'tools', tier: 3, n: 1 }, { item: 'wood', tier: 3, n: 1 }], line: 'Creak, click!' },
     { id: 'hay23', land: 'hay', zone: 'windmill', at: [55, 40], look: ['🧱', '🧱'], after: ['hay21'],
-      name: 'Patch the cracked walls', who: 'ruby', xp: 11, needs: [{ item: 'tools', tier: 4, n: 1 }, { item: 'hay', tier: 3, n: 2 }], line: 'Solid!' },
+      name: 'Patch the cracked walls', who: 'ruby', xp: 11, needs: [{ item: 'tools', tier: 4, n: 1 }, { item: 'hay', tier: 5, n: 1 }], line: 'Solid!' },
     { id: 'hay24', land: 'hay', zone: 'windmill', at: [22, 28], look: ['🪵', '🪵'], after: ['hay22', 'hay23'],
       name: 'Fix the sail frames', who: 'ruby', xp: 12, needs: [{ item: 'wood', tier: 4, n: 2 }], line: 'Strong frames!' },
     { id: 'hay25', land: 'hay', zone: 'windmill', at: [80, 16], look: ['🏳️', '⛵'], after: ['hay24'],
@@ -1769,7 +1804,7 @@ const TASKS = [
       line: 'Your yard!' },
     // Leaf Piles: soggy heaps, rocks, broken rakes and puddles under the trees.
     { id: 'fert2', land: 'fert', zone: 'leafpiles', at: [22, 30], look: ['🍂', ''], after: ['fert1'],
-      name: 'Rake up the first leaf heap', who: 'hattie', xp: 8, needs: [{ item: 'fert', tier: 1, n: 2 }], line: 'Crunch crunch!' },
+      name: 'Rake up the first leaf heap', who: 'hattie', xp: 8, needs: [{ item: 'fert', tier: 3, n: 1 }], line: 'Crunch crunch!' },
     { id: 'fert6', land: 'fert', zone: 'leafpiles', at: [70, 38], look: ['🪨', ''], after: ['fert1'],
       name: 'Roll away the rocks', who: 'ruby', xp: 8, needs: [{ stat: 'boxes', n: 4 }], line: 'Heave-ho!' },
     { id: 'fert7', land: 'fert', zone: 'leafpiles', at: [20, 43], look: ['🧹', ''], after: ['fert2'],
@@ -1777,9 +1812,9 @@ const TASKS = [
     { id: 'fert8', land: 'fert', zone: 'leafpiles', at: [60, 47], look: ['💦', ''], after: ['fert6'],
       name: 'Mop up the puddles', who: 'ruby', xp: 9, needs: [{ item: 'clean', tier: 1, n: 2 }], line: 'Dry at last!' },
     { id: 'fert9', land: 'fert', zone: 'leafpiles', at: [72, 56], look: ['🛒', '🛒'], after: ['fert7'],
-      name: 'Empty the wheelbarrows', who: 'ruby', xp: 9, needs: [{ item: 'fert', tier: 2, n: 2 }], line: 'Light as air!' },
+      name: 'Empty the wheelbarrows', who: 'ruby', xp: 9, needs: [{ item: 'fert', tier: 3, n: 1 }], line: 'Light as air!' },
     { id: 'fert10', land: 'fert', zone: 'leafpiles', at: [22, 82], look: ['🍂', ''], after: ['fert8'],
-      name: 'Rake the big leaf heaps', who: 'hattie', xp: 10, needs: [{ item: 'garden', tier: 3, n: 1 }, { item: 'fert', tier: 1, n: 3 }], line: 'So tidy!' },
+      name: 'Rake the big leaf heaps', who: 'hattie', xp: 10, needs: [{ item: 'garden', tier: 3, n: 1 }, { item: 'fert', tier: 3, n: 1 }], line: 'So tidy!' },
     { id: 'fert11', land: 'fert', zone: 'leafpiles', at: [78, 44], look: ['', '🗑️'], after: ['fert9'],
       name: 'Set out leaf bins', who: 'ruby', xp: 10, needs: [{ item: 'wood', tier: 3, n: 2 }], line: 'In you go!' },
     { id: 'fert12', land: 'fert', zone: 'leafpiles', at: [50, 62], look: ['🍂', '🟫'], after: ['fert10', 'fert11'],
@@ -1790,13 +1825,13 @@ const TASKS = [
     { id: 'fert14', land: 'fert', zone: 'compostbins', at: [62, 28], look: ['🔧', ''],
       name: 'Pick up the scattered tools', who: 'ruby', xp: 10, needs: [{ item: 'tools', tier: 1, n: 2 }], line: 'Found them!' },
     { id: 'fert3', land: 'fert', zone: 'compostbins', at: [45, 16], look: ['🪵', '🗑️'],
-      name: 'Rebuild the compost bins', who: 'ruby', xp: 12, needs: [{ item: 'wood', tier: 3, n: 1 }, { item: 'fert', tier: 3, n: 1 }], line: 'Sturdy bins!' },
+      name: 'Rebuild the compost bins', who: 'ruby', xp: 12, needs: [{ item: 'wood', tier: 3, n: 1 }, { item: 'fert', tier: 4, n: 1 }], line: 'Sturdy bins!' },
     { id: 'fert15', land: 'fert', zone: 'compostbins', at: [10, 45], look: ['🔧', '🧰'], after: ['fert14'],
       name: 'Hang the tools on the wall', who: 'ruby', xp: 11, needs: [{ item: 'tools', tier: 3, n: 1 }, { item: 'wood', tier: 2, n: 1 }], line: 'All in a row!' },
     { id: 'fert16', land: 'fert', zone: 'compostbins', at: [72, 45], look: ['🪵', '🪑'], after: ['fert15'],
       name: 'Fix the potting table', who: 'ruby', xp: 11, needs: [{ item: 'wood', tier: 4, n: 1 }], line: 'No more wobble!' },
     { id: 'fert17', land: 'fert', zone: 'compostbins', at: [18, 62], look: ['🛒', '🛒'], after: ['fert3'],
-      name: 'Fill the wheelbarrow', who: 'hattie', xp: 11, needs: [{ item: 'fert', tier: 3, n: 2 }], line: 'Full load!' },
+      name: 'Fill the wheelbarrow', who: 'hattie', xp: 11, needs: [{ item: 'fert', tier: 4, n: 1 }], line: 'Full load!' },
     { id: 'fert4', land: 'fert', zone: 'compostbins', at: [52, 78], look: ['🍂', '🌱'], after: ['fert3'], name: 'Turn the compost', who: 'poppy', xp: 12, needs: [{ item: 'clean', tier: 2, n: 1 }, { item: 'fert', tier: 4, n: 1 }], line: 'Rich soil!' },
     { id: 'fert18', land: 'fert', zone: 'compostbins', at: [82, 14], look: ['', '🪵'], after: ['fert4'],
       name: 'Put lids on the bins', who: 'ruby', xp: 12, needs: [{ item: 'wood', tier: 3, n: 1 }, { item: 'tools', tier: 4, n: 1 }], line: 'Snug!' },
@@ -1815,7 +1850,7 @@ const TASKS = [
     { id: 'fert25', land: 'fert', zone: 'mushrooms', at: [62, 60], look: ['', '🪑'], after: ['fert23'],
       name: 'Build a log bench', who: 'ruby', xp: 14, needs: [{ item: 'wood', tier: 4, n: 1 }, { item: 'tools', tier: 3, n: 1 }], line: 'Take a seat!' },
     { id: 'fert26', land: 'fert', zone: 'mushrooms', at: [75, 86], look: ['', '🌿'], after: ['fert24'],
-      name: 'Plant ferns', who: 'hattie', xp: 14, needs: [{ item: 'fert', tier: 4, n: 2 }], line: 'So green!' },
+      name: 'Plant ferns', who: 'hattie', xp: 14, needs: [{ item: 'fert', tier: 5, n: 1 }], line: 'So green!' },
     { id: 'fert27', land: 'fert', zone: 'mushrooms', at: [12, 72], look: ['🪨', '🟫'], after: ['fert25'],
       name: 'Scrub the stepping stones', who: 'poppy', xp: 14, needs: [{ item: 'clean', tier: 4, n: 1 }], line: 'Squeaky clean!' },
     { id: 'fert28', land: 'fert', zone: 'mushrooms', at: [88, 64], look: ['', '🍄'], after: ['fert26', 'fert27'],
@@ -1831,7 +1866,7 @@ const TASKS = [
     { id: 'aqua6', land: 'aqua', zone: 'muddyshore', at: [50, 54], look: ['🥫', ''], after: ['aqua1'],
       name: 'Pick up the bottles and cans', who: 'finn', xp: 10, needs: [{ item: 'clean', tier: 1, n: 2 }], line: 'Much better!' },
     { id: 'aqua7', land: 'aqua', zone: 'muddyshore', at: [70, 32], look: ['🪵', ''], after: ['aqua2'],
-      name: 'Clear the floating sticks', who: 'ruby', xp: 10, needs: [{ item: 'garden', tier: 0, n: 2 }, { item: 'aqua', tier: 0, n: 2 }], line: 'Clear water!' },
+      name: 'Clear the floating sticks', who: 'ruby', xp: 10, needs: [{ item: 'garden', tier: 0, n: 2 }, { item: 'aqua', tier: 3, n: 1 }], line: 'Clear water!' },
     { id: 'aqua8', land: 'aqua', zone: 'muddyshore', at: [85, 66], look: ['🛞', ''], after: ['aqua6'],
       name: 'Haul out the big tyre', who: 'ruby', xp: 11, needs: [{ item: 'fishing', tier: 2, n: 2 }], line: 'Heave!' },
     { id: 'aqua9', land: 'aqua', zone: 'muddyshore', at: [12, 30], look: ['🌾', '🌾'], after: ['aqua7'],
@@ -1839,7 +1874,7 @@ const TASKS = [
     { id: 'aqua10', land: 'aqua', zone: 'muddyshore', at: [15, 66], look: ['🪨', '🪨'], after: ['aqua8'],
       name: 'Scrub the slimy rocks', who: 'finn', xp: 12, needs: [{ item: 'clean', tier: 3, n: 1 }], line: 'No more slime!' },
     { id: 'aqua11', land: 'aqua', zone: 'muddyshore', at: [50, 76], look: ['🟫', '🪨'], after: ['aqua9', 'aqua10'],
-      name: 'Rake the pebble shore', who: 'hattie', xp: 12, needs: [{ item: 'garden', tier: 3, n: 1 }, { item: 'aqua', tier: 1, n: 2 }], line: 'Smooth!' },
+      name: 'Rake the pebble shore', who: 'hattie', xp: 12, needs: [{ item: 'garden', tier: 3, n: 1 }, { item: 'aqua', tier: 3, n: 1 }], line: 'Smooth!' },
     { id: 'aqua3', land: 'aqua', zone: 'muddyshore', at: [28, 67], look: ['', '🐸'], after: ['aqua11'], name: 'Welcome the frogs', who: 'finn', xp: 13, needs: [{ item: 'aqua', tier: 3, n: 2 }], line: 'Ribbit!' },
     { id: 'aqua12', land: 'aqua', zone: 'muddyshore', at: [58, 70], look: ['', '🎣'], after: ['aqua3', 'aqua45', 'aqua46'], reward: { chest: 'brown' },
       name: 'Set up a fishing spot', who: 'finn', xp: 14, needs: [{ item: 'fishing', tier: 4, n: 1 }, { item: 'wood', tier: 2, n: 1 }], line: 'Gone fishing!' },
@@ -1853,9 +1888,9 @@ const TASKS = [
     { id: 'aqua16', land: 'aqua', zone: 'lilypond', at: [20, 80], look: ['🪨', '🪨'], after: ['aqua14'],
       name: 'Straighten the pond stones', who: 'ruby', xp: 14, needs: [{ item: 'tools', tier: 3, n: 1 }, { item: 'clean', tier: 2, n: 1 }], line: 'All lined up!' },
     { id: 'aqua17', land: 'aqua', zone: 'lilypond', at: [52, 72], look: ['🟢', '💧'], after: ['aqua16'],
-      name: 'Clear the murky water', who: 'finn', xp: 15, needs: [{ item: 'clean', tier: 4, n: 1 }, { item: 'aqua', tier: 2, n: 2 }], line: 'Crystal clear!' },
+      name: 'Clear the murky water', who: 'finn', xp: 15, needs: [{ item: 'clean', tier: 4, n: 1 }, { item: 'aqua', tier: 3, n: 1 }], line: 'Crystal clear!' },
     { id: 'aqua18', land: 'aqua', zone: 'lilypond', at: [58, 34], look: ['', '🪷'], after: ['aqua15'],
-      name: 'Plant pink lotus', who: 'poppy', xp: 15, needs: [{ item: 'aqua', tier: 3, n: 1 }, { item: 'fert', tier: 4, n: 1 }], line: 'So pink!' },
+      name: 'Plant pink lotus', who: 'poppy', xp: 15, needs: [{ item: 'aqua', tier: 4, n: 1 }, { item: 'fert', tier: 4, n: 1 }], line: 'So pink!' },
     { id: 'aqua4', land: 'aqua', zone: 'lilypond', at: [38, 70], look: ['🫧', '🐠'], after: ['aqua17'],
       name: 'Release the goldfish', who: 'finn', xp: 16, needs: [{ item: 'aqua', tier: 4, n: 2 }], line: 'So shiny!' },
     { id: 'aqua19', land: 'aqua', zone: 'lilypond', at: [82, 50], look: ['', '🏮'], after: ['aqua18'],
@@ -1899,7 +1934,7 @@ const TASKS = [
     { id: 'flower3', land: 'flower', zone: 'gardengate', at: [72, 68], look: ['🌱', '🌷'], after: ['flower10'],
       name: 'Grow tulips for the Mayor', who: 'mayor', xp: 19, needs: [{ item: 'flower', tier: 4, n: 2 }], line: 'My favorite!' },
     { id: 'flower11', land: 'flower', zone: 'gardengate', at: [52, 27], look: ['', '🚿'], after: ['flower8'],
-      name: 'Fill the watering can', who: 'poppy', xp: 18, needs: [{ item: 'flower', tier: 0, n: 4 }], line: 'Splash!' },
+      name: 'Fill the watering can', who: 'poppy', xp: 18, needs: [{ item: 'flower', tier: 3, n: 1 }], line: 'Splash!' },
     { id: 'flower12', land: 'flower', zone: 'gardengate', at: [82, 20], look: ['', '🪑'], after: ['flower2', 'flower3', 'flower11', 'flower46', 'flower47'], reward: { chest: 'brown' },
       name: 'Build a welcome bench', who: 'ruby', xp: 20, needs: [{ item: 'wood', tier: 5, n: 1 }], line: 'Come sit!' },
     // Rose Arch: a bare arch, dead thorny stems and a dry fountain.
@@ -1915,7 +1950,7 @@ const TASKS = [
     { id: 'flower18', land: 'flower', zone: 'rosearch', at: [50, 70], look: ['🍂', '🟫'], after: ['flower15'],
       name: 'Sweep the brick path', who: 'poppy', xp: 21, needs: [{ item: 'clean', tier: 4, n: 1 }], line: 'Swept!' },
     { id: 'flower19', land: 'flower', zone: 'rosearch', at: [88, 44], look: ['', '💧'], after: ['flower18'],
-      name: 'Fill the fountain', who: 'finn', xp: 22, needs: [{ item: 'flower', tier: 0, n: 4 }, { item: 'aqua', tier: 3, n: 1 }], line: 'Splish splash!' },
+      name: 'Fill the fountain', who: 'finn', xp: 22, needs: [{ item: 'flower', tier: 3, n: 1 }, { item: 'aqua', tier: 4, n: 1 }], line: 'Splish splash!' },
     { id: 'flower20', land: 'flower', zone: 'rosearch', at: [70, 25], look: ['', '🌹'], after: ['flower17'],
       name: 'Train roses over the arch', who: 'poppy', xp: 22, needs: [{ item: 'flower', tier: 5, n: 2 }, { item: 'garden', tier: 4, n: 1 }], line: 'Gorgeous!' },
     { id: 'flower21', land: 'flower', zone: 'rosearch', at: [45, 60], look: ['', '🌸'], after: ['flower19', 'flower20', 'flower64', 'flower65'], reward: { chest: 'blue' },
@@ -1929,9 +1964,9 @@ const TASKS = [
     { id: 'flower25', land: 'flower', zone: 'greenhouse', at: [75, 54], look: ['🪵', '🪑'], after: ['flower23'],
       name: 'Stand the tables up', who: 'ruby', xp: 24, needs: [{ item: 'wood', tier: 4, n: 1 }, { item: 'tools', tier: 3, n: 1 }], line: 'Upright!' },
     { id: 'flower26', land: 'flower', zone: 'greenhouse', at: [30, 72], look: ['🏺', '🪴'], after: ['flower25'],
-      name: 'Replace the cracked pots', who: 'hattie', xp: 25, needs: [{ item: 'fert', tier: 4, n: 2 }], line: 'Fresh pots!' },
+      name: 'Replace the cracked pots', who: 'hattie', xp: 25, needs: [{ item: 'fert', tier: 6, n: 1 }], line: 'Fresh pots!' },
     { id: 'flower27', land: 'flower', zone: 'greenhouse', at: [15, 32], look: ['', '🧺'], after: ['flower24'],
-      name: 'Hang flower baskets', who: 'poppy', xp: 25, needs: [{ item: 'flower', tier: 5, n: 1 }, { item: 'decor', tier: 1, n: 1 }], line: 'Hanging high!' },
+      name: 'Hang flower baskets', who: 'poppy', xp: 25, needs: [{ item: 'flower', tier: 6, n: 1 }, { item: 'decor', tier: 1, n: 1 }], line: 'Hanging high!' },
     { id: 'flower28', land: 'flower', zone: 'greenhouse', at: [80, 45], look: ['', '🌺'], after: ['flower26'],
       name: 'Grow lilies and orchids', who: 'poppy', xp: 26, needs: [{ item: 'flower', tier: 7, n: 1 }], line: 'Exquisite!' },
     { id: 'flower29', land: 'flower', zone: 'greenhouse', at: [50, 15], look: ['', '💡'], after: ['flower27'],
@@ -1945,11 +1980,11 @@ const TASKS = [
     { id: 'barn12', land: 'barn', zone: 'barnyard', at: [42, 24], look: ['🔨', '✨'], after: ['barn1'],
       name: 'Shear the old ewe', who: 'ruby', xp: 2, needs: [{ item: 'wool', tier: 1, n: 2 }], line: 'Lovely!' },
     { id: 'barn13', land: 'barn', zone: 'barnyard', at: [56, 49], look: ['🔨', '✨'], after: ['barn1'],
-      name: 'Spin the first yarn', who: 'hattie', xp: 2, needs: [{ item: 'barn', tier: 1, n: 2 }], line: 'Perfect!' },
+      name: 'Spin the first yarn', who: 'hattie', xp: 2, needs: [{ item: 'barn', tier: 3, n: 1 }], line: 'Perfect!' },
     { id: 'barn14', land: 'barn', zone: 'barnyard', at: [42, 74], look: ['🔨', '✨'], after: ['barn12'],
       name: 'Knit a cover for the pump', who: 'mayor', xp: 2, needs: [{ item: 'tools', tier: 1, n: 1 }, { item: 'wool', tier: 0, n: 2 }], line: 'So cozy!' },
     { id: 'barn15', land: 'barn', zone: 'barnyard', at: [84, 64], look: ['🔨', '✨'], after: ['barn13'],
-      name: 'Hang a wool wreath', who: 'ruby', xp: 2, needs: [{ item: 'wool', tier: 1, n: 1 }, { item: 'barn', tier: 1, n: 1 }], line: 'Great work!' },
+      name: 'Hang a wool wreath', who: 'ruby', xp: 2, needs: [{ item: 'wool', tier: 1, n: 1 }, { item: 'barn', tier: 3, n: 1 }], line: 'Great work!' },
     { id: 'barn16', land: 'barn', zone: 'barnyard', at: [42, 39], look: ['🔨', '✨'], after: ['barn14'],
       name: 'Scrub the feed troughs', who: 'hattie', xp: 2, needs: [{ item: 'wool', tier: 2, n: 1 }], line: 'Just right!' },
     { id: 'barn17', land: 'barn', zone: 'barnyard', at: [56, 64], look: ['🔨', '✨'], after: ['barn15'],
@@ -1957,11 +1992,11 @@ const TASKS = [
     { id: 'barn18', land: 'barn', zone: 'barnyard', at: [84, 39], look: ['🔨', '✨'], after: ['barn16'],
       name: 'Patch the wheelbarrow tyre', who: 'ruby', xp: 2, needs: [{ item: 'wool', tier: 2, n: 2 }], line: 'Looks great!' },
     { id: 'barn19', land: 'barn', zone: 'barnyard', at: [84, 24], look: ['🔨', '✨'], after: ['barn17'],
-      name: 'Knit the scarecrow a scarf', who: 'hattie', xp: 2, needs: [{ item: 'barn', tier: 2, n: 2 }], line: 'Hooray!' },
+      name: 'Knit the scarecrow a scarf', who: 'hattie', xp: 2, needs: [{ item: 'barn', tier: 3, n: 1 }], line: 'Hooray!' },
     { id: 'barn20', land: 'barn', zone: 'barnyard', at: [28, 29], look: ['🔨', '✨'], after: ['barn18'], reward: { chest: 'brown' },
       name: 'Sweep the cobbles', who: 'mayor', xp: 2, needs: [{ item: 'tools', tier: 1, n: 1 }, { item: 'wool', tier: 0, n: 2 }, { stat: 'sold', n: 3 }], line: 'Beautiful!' },
     { id: 'barn21', land: 'barn', zone: 'barnyard', at: [70, 44], look: ['🔨', '✨'], after: ['barn19'],
-      name: 'Stack the firewood neatly', who: 'ruby', xp: 2, needs: [{ item: 'wool', tier: 2, n: 1 }, { item: 'barn', tier: 1, n: 1 }], line: 'Thank you!' },
+      name: 'Stack the firewood neatly', who: 'ruby', xp: 2, needs: [{ item: 'wool', tier: 2, n: 1 }, { item: 'barn', tier: 3, n: 1 }], line: 'Thank you!' },
     { id: 'barn22', land: 'barn', zone: 'barnyard', at: [70, 59], look: ['🔨', '✨'], after: ['barn20'],
       name: 'Paint the fence posts', who: 'hattie', xp: 2, needs: [{ item: 'wool', tier: 3, n: 1 }], line: 'Lovely!' },
     { id: 'barn23', land: 'barn', zone: 'barnyard', at: [56, 79], look: ['🔨', '✨'], after: ['barn21'],
@@ -1969,11 +2004,11 @@ const TASKS = [
     { id: 'barn24', land: 'barn', zone: 'barnyard', at: [14, 24], look: ['🔨', '✨'], after: ['barn22'],
       name: 'Plant marigolds by the fence', who: 'ruby', xp: 2, needs: [{ item: 'wool', tier: 2, n: 2 }], line: 'So cozy!' },
     { id: 'barn25', land: 'barn', zone: 'barnyard', at: [42, 84], look: ['🔨', '✨'], after: ['barn23'],
-      name: 'Hang a bird feeder', who: 'hattie', xp: 2, needs: [{ item: 'barn', tier: 2, n: 2 }], line: 'Great work!' },
+      name: 'Hang a bird feeder', who: 'hattie', xp: 2, needs: [{ item: 'barn', tier: 3, n: 1 }], line: 'Great work!' },
     { id: 'barn26', land: 'barn', zone: 'barnyard', at: [70, 89], look: ['🔨', '✨'], after: ['barn24'],
       name: 'Knit blankets for the calves', who: 'mayor', xp: 2, needs: [{ item: 'tools', tier: 1, n: 1 }, { item: 'wool', tier: 0, n: 2 }], line: 'Just right!' },
     { id: 'barn27', land: 'barn', zone: 'barnyard', at: [56, 34], look: ['🔨', '✨'], after: ['barn25'],
-      name: 'Set a bench by the barn', who: 'ruby', xp: 2, needs: [{ item: 'wool', tier: 2, n: 1 }, { item: 'barn', tier: 2, n: 1 }], line: 'Wonderful!' },
+      name: 'Set a bench by the barn', who: 'ruby', xp: 2, needs: [{ item: 'wool', tier: 2, n: 1 }, { item: 'barn', tier: 3, n: 1 }], line: 'Wonderful!' },
     { id: 'barn28', land: 'barn', zone: 'barnyard', at: [28, 69], look: ['🔨', '✨'], after: ['barn26'],
       name: 'Hang bunting over the doors', who: 'hattie', xp: 2, needs: [{ item: 'wool', tier: 3, n: 1 }], line: 'Looks great!' },
     { id: 'barn29', land: 'barn', zone: 'barnyard', at: [28, 39], look: ['🔨', '✨'], after: ['barn27'], reward: { chest: 'blue' },
@@ -1986,7 +2021,7 @@ const TASKS = [
     { id: 'barn32', land: 'barn', zone: 'henhouse', at: [70, 64], look: ['🔨', '✨'], after: ['barn30'],
       name: 'Fix the hen house latch', who: 'mayor', xp: 3, needs: [{ item: 'tools', tier: 2, n: 1 }, { item: 'wool', tier: 1, n: 2 }], line: 'Thank you!' },
     { id: 'barn33', land: 'barn', zone: 'henhouse', at: [14, 89], look: ['🔨', '✨'], after: ['barn31'],
-      name: 'Scatter fresh grain', who: 'ruby', xp: 3, needs: [{ item: 'wool', tier: 3, n: 1 }, { item: 'barn', tier: 2, n: 1 }], line: 'Lovely!' },
+      name: 'Scatter fresh grain', who: 'ruby', xp: 3, needs: [{ item: 'wool', tier: 3, n: 1 }, { item: 'barn', tier: 3, n: 1 }], line: 'Lovely!' },
     { id: 'barn34', land: 'barn', zone: 'henhouse', at: [56, 79], look: ['🔨', '✨'], after: ['barn32'],
       name: 'Knit tiny hen jumpers', who: 'hattie', xp: 3, needs: [{ item: 'wool', tier: 4, n: 1 }], line: 'Perfect!' },
     { id: 'barn35', land: 'barn', zone: 'henhouse', at: [42, 34], look: ['🔨', '✨'], after: ['barn33'],
@@ -1998,7 +2033,7 @@ const TASKS = [
     { id: 'barn38', land: 'barn', zone: 'henhouse', at: [14, 29], look: ['🔨', '✨'], after: ['barn36'], reward: { chest: 'brown' },
       name: 'Hang a hen house lamp', who: 'mayor', xp: 4, needs: [{ item: 'tools', tier: 2, n: 1 }, { item: 'wool', tier: 1, n: 2 }, { stat: 'sold', n: 5 }], line: 'Wonderful!' },
     { id: 'barn39', land: 'barn', zone: 'henhouse', at: [28, 49], look: ['🔨', '✨'], after: ['barn37'],
-      name: 'Build a roosting bar', who: 'ruby', xp: 4, needs: [{ item: 'wool', tier: 3, n: 1 }, { item: 'barn', tier: 3, n: 1 }], line: 'Looks great!' },
+      name: 'Build a roosting bar', who: 'ruby', xp: 4, needs: [{ item: 'wool', tier: 3, n: 1 }, { item: 'barn', tier: 4, n: 1 }], line: 'Looks great!' },
     { id: 'barn40', land: 'barn', zone: 'henhouse', at: [70, 44], look: ['🔨', '✨'], after: ['barn38'],
       name: 'Collect the morning eggs', who: 'hattie', xp: 4, needs: [{ item: 'wool', tier: 4, n: 1 }], line: 'Hooray!' },
     { id: 'barn41', land: 'barn', zone: 'henhouse', at: [14, 79], look: ['🔨', '✨'], after: ['barn39'],
@@ -2010,7 +2045,7 @@ const TASKS = [
     { id: 'barn44', land: 'barn', zone: 'henhouse', at: [42, 74], look: ['🔨', '✨'], after: ['barn42'],
       name: 'Knit a tea cozy for Bram', who: 'mayor', xp: 4, needs: [{ item: 'tools', tier: 3, n: 1 }, { item: 'wool', tier: 2, n: 2 }], line: 'Perfect!' },
     { id: 'barn45', land: 'barn', zone: 'henhouse', at: [56, 89], look: ['🔨', '✨'], after: ['barn43'],
-      name: 'Make a chick nursery', who: 'ruby', xp: 4, needs: [{ item: 'wool', tier: 4, n: 1 }, { item: 'barn', tier: 3, n: 1 }], line: 'So cozy!' },
+      name: 'Make a chick nursery', who: 'ruby', xp: 4, needs: [{ item: 'wool', tier: 4, n: 1 }, { item: 'barn', tier: 4, n: 1 }], line: 'So cozy!' },
     { id: 'barn46', land: 'barn', zone: 'henhouse', at: [84, 89], look: ['🔨', '✨'], after: ['barn44'],
       name: 'Hang a weather vane', who: 'hattie', xp: 4, needs: [{ item: 'wool', tier: 5, n: 1 }], line: 'Great work!' },
     { id: 'barn47', land: 'barn', zone: 'henhouse', at: [84, 59], look: ['🔨', '✨'], after: ['barn45'], reward: { chest: 'blue' },
@@ -2023,7 +2058,7 @@ const TASKS = [
     { id: 'barn50', land: 'barn', zone: 'bigbarn', at: [42, 24], look: ['🔨', '✨'], after: ['barn48'],
       name: 'Knit covers for the stools', who: 'mayor', xp: 6, needs: [{ item: 'tools', tier: 3, n: 1 }, { item: 'wool', tier: 2, n: 2 }], line: 'Looks great!' },
     { id: 'barn51', land: 'barn', zone: 'bigbarn', at: [84, 84], look: ['🔨', '✨'], after: ['barn49'],
-      name: 'Sort the seed sacks', who: 'ruby', xp: 6, needs: [{ item: 'wool', tier: 4, n: 1 }, { item: 'barn', tier: 4, n: 1 }], line: 'Hooray!' },
+      name: 'Sort the seed sacks', who: 'ruby', xp: 6, needs: [{ item: 'wool', tier: 4, n: 1 }, { item: 'barn', tier: 5, n: 1 }], line: 'Hooray!' },
     { id: 'barn52', land: 'barn', zone: 'bigbarn', at: [42, 39], look: ['🔨', '✨'], after: ['barn50'],
       name: 'Fix the creaky floorboard', who: 'hattie', xp: 6, needs: [{ item: 'wool', tier: 5, n: 1 }], line: 'Beautiful!' },
     { id: 'barn53', land: 'barn', zone: 'bigbarn', at: [84, 24], look: ['🔨', '✨'], after: ['barn51'],
@@ -2047,7 +2082,7 @@ const TASKS = [
     { id: 'barn62', land: 'barn', zone: 'bigbarn', at: [42, 84], look: ['🔨', '✨'], after: ['barn60'],
       name: 'Hang a notice board', who: 'mayor', xp: 7, needs: [{ item: 'tools', tier: 4, n: 1 }, { item: 'wool', tier: 3, n: 2 }], line: 'Beautiful!' },
     { id: 'barn63', land: 'barn', zone: 'bigbarn', at: [56, 64], look: ['🔨', '✨'], after: ['barn61'],
-      name: 'Restock the twine', who: 'ruby', xp: 7, needs: [{ item: 'wool', tier: 5, n: 1 }, { item: 'barn', tier: 5, n: 1 }], line: 'Thank you!' },
+      name: 'Restock the twine', who: 'ruby', xp: 7, needs: [{ item: 'wool', tier: 5, n: 1 }, { item: 'barn', tier: 6, n: 1 }], line: 'Thank you!' },
     { id: 'barn64', land: 'barn', zone: 'bigbarn', at: [70, 54], look: ['🔨', '✨'], after: ['barn62'],
       name: 'Knit a rug runner', who: 'hattie', xp: 8, needs: [{ item: 'wool', tier: 6, n: 1 }], line: 'Lovely!' },
     { id: 'barn65', land: 'barn', zone: 'bigbarn', at: [84, 34], look: ['🔨', '✨'], after: ['barn63'], reward: { chest: 'blue' },
@@ -2056,11 +2091,11 @@ const TASKS = [
     { id: 'farm29', land: 'farm', zone: 'fieldgate', at: [84, 24], look: ['🔨', '✨'], after: ['farm2'],
       name: 'Sow the first seeds', who: 'hattie', xp: 3, needs: [{ item: 'seeds', tier: 1, n: 2 }], line: 'Perfect!' },
     { id: 'farm30', land: 'farm', zone: 'fieldgate', at: [28, 89], look: ['🔨', '✨'], after: ['farm2'],
-      name: 'Clear the ditch', who: 'ruby', xp: 3, needs: [{ item: 'farm', tier: 1, n: 2 }], line: 'So cozy!' },
+      name: 'Clear the ditch', who: 'ruby', xp: 3, needs: [{ item: 'farm', tier: 3, n: 1 }], line: 'So cozy!' },
     { id: 'farm31', land: 'farm', zone: 'fieldgate', at: [14, 54], look: ['🔨', '✨'], after: ['farm29'],
       name: 'Plant a hedge', who: 'poppy', xp: 3, needs: [{ item: 'garden', tier: 1, n: 1 }, { item: 'seeds', tier: 0, n: 2 }], line: 'Great work!' },
     { id: 'farm32', land: 'farm', zone: 'fieldgate', at: [56, 34], look: ['🔨', '✨'], after: ['farm30'],
-      name: 'Mend the scarecrow\'s hat', who: 'hattie', xp: 4, needs: [{ item: 'seeds', tier: 1, n: 1 }, { item: 'farm', tier: 1, n: 1 }], line: 'Just right!' },
+      name: 'Mend the scarecrow\'s hat', who: 'hattie', xp: 4, needs: [{ item: 'seeds', tier: 1, n: 1 }, { item: 'farm', tier: 3, n: 1 }], line: 'Just right!' },
     { id: 'farm33', land: 'farm', zone: 'fieldgate', at: [14, 39], look: ['🔨', '✨'], after: ['farm31'],
       name: 'Oil the gate hinges', who: 'ruby', xp: 4, needs: [{ item: 'seeds', tier: 2, n: 1 }], line: 'Wonderful!' },
     { id: 'farm34', land: 'farm', zone: 'fieldgate', at: [42, 59], look: ['🔨', '✨'], after: ['farm32'],
@@ -2068,11 +2103,11 @@ const TASKS = [
     { id: 'farm35', land: 'farm', zone: 'fieldgate', at: [84, 39], look: ['🔨', '✨'], after: ['farm33'],
       name: 'Rake the track', who: 'hattie', xp: 4, needs: [{ item: 'seeds', tier: 2, n: 2 }], line: 'Hooray!' },
     { id: 'farm36', land: 'farm', zone: 'fieldgate', at: [42, 79], look: ['🔨', '✨'], after: ['farm34'],
-      name: 'Plant sunflowers by the gate', who: 'ruby', xp: 4, needs: [{ item: 'farm', tier: 2, n: 2 }], line: 'Beautiful!' },
+      name: 'Plant sunflowers by the gate', who: 'ruby', xp: 4, needs: [{ item: 'farm', tier: 3, n: 1 }], line: 'Beautiful!' },
     { id: 'farm37', land: 'farm', zone: 'fieldgate', at: [84, 59], look: ['🔨', '✨'], after: ['farm35'], reward: { chest: 'brown' },
       name: 'Fix the shed roof', who: 'poppy', xp: 4, needs: [{ item: 'garden', tier: 1, n: 1 }, { item: 'seeds', tier: 0, n: 2 }, { stat: 'sold', n: 3 }], line: 'Thank you!' },
     { id: 'farm38', land: 'farm', zone: 'fieldgate', at: [28, 69], look: ['🔨', '✨'], after: ['farm36'],
-      name: 'Hang the shed door', who: 'hattie', xp: 4, needs: [{ item: 'seeds', tier: 2, n: 1 }, { item: 'farm', tier: 1, n: 1 }], line: 'Lovely!' },
+      name: 'Hang the shed door', who: 'hattie', xp: 4, needs: [{ item: 'seeds', tier: 2, n: 1 }, { item: 'farm', tier: 3, n: 1 }], line: 'Lovely!' },
     { id: 'farm39', land: 'farm', zone: 'fieldgate', at: [14, 84], look: ['🔨', '✨'], after: ['farm37'],
       name: 'Sort the seed packets', who: 'ruby', xp: 4, needs: [{ item: 'seeds', tier: 3, n: 1 }], line: 'Perfect!' },
     { id: 'farm40', land: 'farm', zone: 'fieldgate', at: [56, 54], look: ['🔨', '✨'], after: ['farm38'],
@@ -2080,11 +2115,11 @@ const TASKS = [
     { id: 'farm41', land: 'farm', zone: 'fieldgate', at: [70, 29], look: ['🔨', '✨'], after: ['farm39'],
       name: 'Weed the verge', who: 'hattie', xp: 4, needs: [{ item: 'seeds', tier: 2, n: 2 }], line: 'Great work!' },
     { id: 'farm42', land: 'farm', zone: 'fieldgate', at: [56, 44], look: ['🔨', '✨'], after: ['farm40'],
-      name: 'Build a compost heap', who: 'ruby', xp: 5, needs: [{ item: 'farm', tier: 2, n: 2 }], line: 'Just right!' },
+      name: 'Build a compost heap', who: 'ruby', xp: 5, needs: [{ item: 'farm', tier: 3, n: 1 }], line: 'Just right!' },
     { id: 'farm43', land: 'farm', zone: 'fieldgate', at: [56, 84], look: ['🔨', '✨'], after: ['farm41'],
       name: 'Paint the shed green', who: 'poppy', xp: 5, needs: [{ item: 'garden', tier: 1, n: 1 }, { item: 'seeds', tier: 0, n: 2 }], line: 'Wonderful!' },
     { id: 'farm44', land: 'farm', zone: 'fieldgate', at: [84, 84], look: ['🔨', '✨'], after: ['farm42'],
-      name: 'Put up a rain gauge', who: 'hattie', xp: 5, needs: [{ item: 'seeds', tier: 2, n: 1 }, { item: 'farm', tier: 2, n: 1 }], line: 'Looks great!' },
+      name: 'Put up a rain gauge', who: 'hattie', xp: 5, needs: [{ item: 'seeds', tier: 2, n: 1 }, { item: 'farm', tier: 3, n: 1 }], line: 'Looks great!' },
     { id: 'farm45', land: 'farm', zone: 'fieldgate', at: [70, 64], look: ['🔨', '✨'], after: ['farm43'],
       name: 'Plant a pumpkin patch', who: 'ruby', xp: 5, needs: [{ item: 'seeds', tier: 3, n: 1 }], line: 'Hooray!' },
     { id: 'farm46', land: 'farm', zone: 'fieldgate', at: [42, 24], look: ['🔨', '✨'], after: ['farm44'], reward: { chest: 'blue' },
@@ -2097,7 +2132,7 @@ const TASKS = [
     { id: 'farm49', land: 'farm', zone: 'berryrows', at: [56, 74], look: ['🔨', '✨'], after: ['farm47'],
       name: 'Build a cold frame', who: 'poppy', xp: 5, needs: [{ item: 'garden', tier: 2, n: 1 }, { item: 'seeds', tier: 1, n: 2 }], line: 'Lovely!' },
     { id: 'farm50', land: 'farm', zone: 'berryrows', at: [14, 79], look: ['🔨', '✨'], after: ['farm48'],
-      name: 'Fix the watering pipe', who: 'hattie', xp: 5, needs: [{ item: 'seeds', tier: 3, n: 1 }, { item: 'farm', tier: 2, n: 1 }], line: 'Perfect!' },
+      name: 'Fix the watering pipe', who: 'hattie', xp: 5, needs: [{ item: 'seeds', tier: 3, n: 1 }, { item: 'farm', tier: 3, n: 1 }], line: 'Perfect!' },
     { id: 'farm51', land: 'farm', zone: 'berryrows', at: [84, 44], look: ['🔨', '✨'], after: ['farm49'],
       name: 'Net the young plants', who: 'ruby', xp: 6, needs: [{ item: 'seeds', tier: 4, n: 1 }], line: 'So cozy!' },
     { id: 'farm52', land: 'farm', zone: 'berryrows', at: [70, 89], look: ['🔨', '✨'], after: ['farm50'],
@@ -2109,7 +2144,7 @@ const TASKS = [
     { id: 'farm55', land: 'farm', zone: 'berryrows', at: [42, 59], look: ['🔨', '✨'], after: ['farm53'], reward: { chest: 'brown' },
       name: 'Mend the stand awning', who: 'poppy', xp: 6, needs: [{ item: 'garden', tier: 2, n: 1 }, { item: 'seeds', tier: 1, n: 2 }, { stat: 'sold', n: 5 }], line: 'Looks great!' },
     { id: 'farm56', land: 'farm', zone: 'berryrows', at: [42, 39], look: ['🔨', '✨'], after: ['farm54'],
-      name: 'Weed between the rows', who: 'hattie', xp: 6, needs: [{ item: 'seeds', tier: 3, n: 1 }, { item: 'farm', tier: 3, n: 1 }], line: 'Hooray!' },
+      name: 'Weed between the rows', who: 'hattie', xp: 6, needs: [{ item: 'seeds', tier: 3, n: 1 }, { item: 'farm', tier: 4, n: 1 }], line: 'Hooray!' },
     { id: 'farm57', land: 'farm', zone: 'berryrows', at: [42, 79], look: ['🔨', '✨'], after: ['farm55'],
       name: 'Plant borage for the bees', who: 'ruby', xp: 6, needs: [{ item: 'seeds', tier: 4, n: 1 }], line: 'Beautiful!' },
     { id: 'farm58', land: 'farm', zone: 'berryrows', at: [70, 69], look: ['🔨', '✨'], after: ['farm56'],
@@ -2121,7 +2156,7 @@ const TASKS = [
     { id: 'farm61', land: 'farm', zone: 'berryrows', at: [14, 89], look: ['🔨', '✨'], after: ['farm59'],
       name: 'Shade the stand', who: 'poppy', xp: 7, needs: [{ item: 'garden', tier: 3, n: 1 }, { item: 'seeds', tier: 2, n: 2 }], line: 'So cozy!' },
     { id: 'farm62', land: 'farm', zone: 'berryrows', at: [28, 34], look: ['🔨', '✨'], after: ['farm60'],
-      name: 'Plant a second row', who: 'hattie', xp: 7, needs: [{ item: 'seeds', tier: 4, n: 1 }, { item: 'farm', tier: 3, n: 1 }], line: 'Great work!' },
+      name: 'Plant a second row', who: 'hattie', xp: 7, needs: [{ item: 'seeds', tier: 4, n: 1 }, { item: 'farm', tier: 4, n: 1 }], line: 'Great work!' },
     { id: 'farm63', land: 'farm', zone: 'berryrows', at: [56, 64], look: ['🔨', '✨'], after: ['farm61'],
       name: 'Hang shiny tape for birds', who: 'ruby', xp: 7, needs: [{ item: 'seeds', tier: 5, n: 1 }], line: 'Just right!' },
     { id: 'farm64', land: 'farm', zone: 'berryrows', at: [56, 84], look: ['🔨', '✨'], after: ['farm62'], reward: { chest: 'blue' },
@@ -2134,7 +2169,7 @@ const TASKS = [
     { id: 'farm67', land: 'farm', zone: 'orchard', at: [14, 44], look: ['🔨', '✨'], after: ['farm65'],
       name: 'Graft a new branch', who: 'poppy', xp: 9, needs: [{ item: 'garden', tier: 3, n: 1 }, { item: 'seeds', tier: 2, n: 2 }], line: 'Hooray!' },
     { id: 'farm68', land: 'farm', zone: 'orchard', at: [42, 29], look: ['🔨', '✨'], after: ['farm66'],
-      name: 'Pick a basket of apples', who: 'hattie', xp: 9, needs: [{ item: 'seeds', tier: 4, n: 1 }, { item: 'farm', tier: 4, n: 1 }], line: 'Beautiful!' },
+      name: 'Pick a basket of apples', who: 'hattie', xp: 9, needs: [{ item: 'seeds', tier: 4, n: 1 }, { item: 'farm', tier: 5, n: 1 }], line: 'Beautiful!' },
     { id: 'farm69', land: 'farm', zone: 'orchard', at: [84, 44], look: ['🔨', '✨'], after: ['farm67'],
       name: 'Press apple juice', who: 'ruby', xp: 9, needs: [{ item: 'seeds', tier: 5, n: 1 }], line: 'Thank you!' },
     { id: 'farm70', land: 'farm', zone: 'orchard', at: [70, 34], look: ['🔨', '✨'], after: ['farm68'],
@@ -2158,7 +2193,7 @@ const TASKS = [
     { id: 'farm79', land: 'farm', zone: 'orchard', at: [42, 84], look: ['🔨', '✨'], after: ['farm77'],
       name: 'Set up a beehive stand', who: 'poppy', xp: 11, needs: [{ item: 'garden', tier: 4, n: 1 }, { item: 'seeds', tier: 3, n: 2 }], line: 'Thank you!' },
     { id: 'farm80', land: 'farm', zone: 'orchard', at: [14, 84], look: ['🔨', '✨'], after: ['farm78'],
-      name: 'Rake the fallen leaves', who: 'hattie', xp: 12, needs: [{ item: 'seeds', tier: 5, n: 1 }, { item: 'farm', tier: 5, n: 1 }], line: 'Lovely!' },
+      name: 'Rake the fallen leaves', who: 'hattie', xp: 12, needs: [{ item: 'seeds', tier: 5, n: 1 }, { item: 'farm', tier: 6, n: 1 }], line: 'Lovely!' },
     { id: 'farm81', land: 'farm', zone: 'orchard', at: [14, 69], look: ['🔨', '✨'], after: ['farm79'],
       name: 'Hang lanterns in the trees', who: 'ruby', xp: 12, needs: [{ item: 'seeds', tier: 6, n: 1 }], line: 'Perfect!' },
     { id: 'farm82', land: 'farm', zone: 'orchard', at: [14, 34], look: ['🔨', '✨'], after: ['farm80'], reward: { chest: 'blue' },
@@ -2167,11 +2202,11 @@ const TASKS = [
     { id: 'hay28', land: 'hay', zone: 'meadow', at: [28, 89], look: ['🔨', '✨'], after: ['hay2'],
       name: 'Mill the first flour', who: 'hattie', xp: 6, needs: [{ item: 'bakery', tier: 1, n: 2 }], line: 'So cozy!' },
     { id: 'hay29', land: 'hay', zone: 'meadow', at: [14, 39], look: ['🔨', '✨'], after: ['hay2'],
-      name: 'Bake bread for the farmhands', who: 'ruby', xp: 6, needs: [{ item: 'hay', tier: 1, n: 2 }], line: 'Great work!' },
+      name: 'Bake bread for the farmhands', who: 'ruby', xp: 6, needs: [{ item: 'hay', tier: 3, n: 1 }], line: 'Great work!' },
     { id: 'hay30', land: 'hay', zone: 'meadow', at: [42, 69], look: ['🔨', '✨'], after: ['hay28'],
       name: 'Cut a path through the grass', who: 'mayor', xp: 6, needs: [{ item: 'wood', tier: 1, n: 1 }, { item: 'bakery', tier: 0, n: 2 }], line: 'Just right!' },
     { id: 'hay31', land: 'hay', zone: 'meadow', at: [56, 89], look: ['🔨', '✨'], after: ['hay29'],
-      name: 'Bundle the hay', who: 'hattie', xp: 6, needs: [{ item: 'bakery', tier: 1, n: 1 }, { item: 'hay', tier: 1, n: 1 }], line: 'Wonderful!' },
+      name: 'Bundle the hay', who: 'hattie', xp: 6, needs: [{ item: 'bakery', tier: 1, n: 1 }, { item: 'hay', tier: 3, n: 1 }], line: 'Wonderful!' },
     { id: 'hay32', land: 'hay', zone: 'meadow', at: [84, 24], look: ['🔨', '✨'], after: ['hay30'],
       name: 'Pick wildflowers', who: 'ruby', xp: 6, needs: [{ item: 'bakery', tier: 2, n: 1 }], line: 'Looks great!' },
     { id: 'hay33', land: 'hay', zone: 'meadow', at: [14, 74], look: ['🔨', '✨'], after: ['hay31'],
@@ -2179,11 +2214,11 @@ const TASKS = [
     { id: 'hay34', land: 'hay', zone: 'meadow', at: [14, 24], look: ['🔨', '✨'], after: ['hay32'],
       name: 'Build a hay rack', who: 'hattie', xp: 7, needs: [{ item: 'bakery', tier: 2, n: 2 }], line: 'Beautiful!' },
     { id: 'hay35', land: 'hay', zone: 'meadow', at: [56, 59], look: ['🔨', '✨'], after: ['hay33'],
-      name: 'Bake biscuits for the shepherd', who: 'ruby', xp: 7, needs: [{ item: 'hay', tier: 2, n: 2 }], line: 'Thank you!' },
+      name: 'Bake biscuits for the shepherd', who: 'ruby', xp: 7, needs: [{ item: 'hay', tier: 3, n: 1 }], line: 'Thank you!' },
     { id: 'hay36', land: 'hay', zone: 'meadow', at: [70, 79], look: ['🔨', '✨'], after: ['hay34'], reward: { chest: 'brown' },
       name: 'Clear the stones', who: 'mayor', xp: 7, needs: [{ item: 'wood', tier: 1, n: 1 }, { item: 'bakery', tier: 0, n: 2 }, { stat: 'sold', n: 3 }], line: 'Lovely!' },
     { id: 'hay37', land: 'hay', zone: 'meadow', at: [28, 49], look: ['🔨', '✨'], after: ['hay35'],
-      name: 'Plant a hedgerow', who: 'hattie', xp: 7, needs: [{ item: 'bakery', tier: 2, n: 1 }, { item: 'hay', tier: 1, n: 1 }], line: 'Perfect!' },
+      name: 'Plant a hedgerow', who: 'hattie', xp: 7, needs: [{ item: 'bakery', tier: 2, n: 1 }, { item: 'hay', tier: 3, n: 1 }], line: 'Perfect!' },
     { id: 'hay38', land: 'hay', zone: 'meadow', at: [28, 34], look: ['🔨', '✨'], after: ['hay36'],
       name: 'Fill the water trough', who: 'ruby', xp: 7, needs: [{ item: 'bakery', tier: 3, n: 1 }], line: 'So cozy!' },
     { id: 'hay39', land: 'hay', zone: 'meadow', at: [42, 84], look: ['🔨', '✨'], after: ['hay37'],
@@ -2191,11 +2226,11 @@ const TASKS = [
     { id: 'hay40', land: 'hay', zone: 'meadow', at: [56, 74], look: ['🔨', '✨'], after: ['hay38'],
       name: 'Put a bench by the path', who: 'hattie', xp: 8, needs: [{ item: 'bakery', tier: 2, n: 2 }], line: 'Just right!' },
     { id: 'hay41', land: 'hay', zone: 'meadow', at: [70, 54], look: ['🔨', '✨'], after: ['hay39'],
-      name: 'Brush the sheep', who: 'ruby', xp: 8, needs: [{ item: 'hay', tier: 2, n: 2 }], line: 'Wonderful!' },
+      name: 'Brush the sheep', who: 'ruby', xp: 8, needs: [{ item: 'hay', tier: 3, n: 1 }], line: 'Wonderful!' },
     { id: 'hay42', land: 'hay', zone: 'meadow', at: [14, 84], look: ['🔨', '✨'], after: ['hay40'],
       name: 'Repaint the scarecrow', who: 'mayor', xp: 8, needs: [{ item: 'wood', tier: 1, n: 1 }, { item: 'bakery', tier: 0, n: 2 }], line: 'Looks great!' },
     { id: 'hay43', land: 'hay', zone: 'meadow', at: [28, 79], look: ['🔨', '✨'], after: ['hay41'],
-      name: 'Build a lambing pen', who: 'hattie', xp: 8, needs: [{ item: 'bakery', tier: 2, n: 1 }, { item: 'hay', tier: 2, n: 1 }], line: 'Hooray!' },
+      name: 'Build a lambing pen', who: 'hattie', xp: 8, needs: [{ item: 'bakery', tier: 2, n: 1 }, { item: 'hay', tier: 3, n: 1 }], line: 'Hooray!' },
     { id: 'hay44', land: 'hay', zone: 'meadow', at: [70, 29], look: ['🔨', '✨'], after: ['hay42'],
       name: 'Bake a harvest pie', who: 'ruby', xp: 8, needs: [{ item: 'bakery', tier: 3, n: 1 }], line: 'Beautiful!' },
     { id: 'hay45', land: 'hay', zone: 'meadow', at: [28, 64], look: ['🔨', '✨'], after: ['hay43'], reward: { chest: 'blue' },
@@ -2204,11 +2239,11 @@ const TASKS = [
     { id: 'hay46', land: 'hay', zone: 'stables', at: [84, 39], look: ['🔨', '✨'], after: ['hay13'],
       name: 'Bake carrot cakes', who: 'hattie', xp: 8, needs: [{ item: 'bakery', tier: 3, n: 1 }], line: 'Thank you!' },
     { id: 'hay47', land: 'hay', zone: 'stables', at: [14, 89], look: ['🔨', '✨'], after: ['hay13'],
-      name: 'Muck out the stalls', who: 'ruby', xp: 8, needs: [{ item: 'hay', tier: 3, n: 2 }], line: 'Lovely!' },
+      name: 'Muck out the stalls', who: 'ruby', xp: 8, needs: [{ item: 'hay', tier: 4, n: 1 }], line: 'Lovely!' },
     { id: 'hay48', land: 'hay', zone: 'stables', at: [14, 49], look: ['🔨', '✨'], after: ['hay46'],
       name: 'Fill the hay nets', who: 'mayor', xp: 8, needs: [{ item: 'wood', tier: 2, n: 1 }, { item: 'bakery', tier: 1, n: 2 }], line: 'Perfect!' },
     { id: 'hay49', land: 'hay', zone: 'stables', at: [84, 59], look: ['🔨', '✨'], after: ['hay47'],
-      name: 'Polish the saddles', who: 'hattie', xp: 9, needs: [{ item: 'bakery', tier: 3, n: 1 }, { item: 'hay', tier: 2, n: 1 }], line: 'So cozy!' },
+      name: 'Polish the saddles', who: 'hattie', xp: 9, needs: [{ item: 'bakery', tier: 3, n: 1 }, { item: 'hay', tier: 3, n: 1 }], line: 'So cozy!' },
     { id: 'hay50', land: 'hay', zone: 'stables', at: [84, 24], look: ['🔨', '✨'], after: ['hay48'],
       name: 'Mend the bridles', who: 'ruby', xp: 9, needs: [{ item: 'bakery', tier: 4, n: 1 }], line: 'Great work!' },
     { id: 'hay51', land: 'hay', zone: 'stables', at: [56, 89], look: ['🔨', '✨'], after: ['hay49'],
@@ -2220,7 +2255,7 @@ const TASKS = [
     { id: 'hay54', land: 'hay', zone: 'stables', at: [42, 64], look: ['🔨', '✨'], after: ['hay52'], reward: { chest: 'brown' },
       name: 'Hang a tack rack', who: 'mayor', xp: 10, needs: [{ item: 'wood', tier: 2, n: 1 }, { item: 'bakery', tier: 1, n: 2 }, { stat: 'sold', n: 5 }], line: 'Hooray!' },
     { id: 'hay55', land: 'hay', zone: 'stables', at: [56, 39], look: ['🔨', '✨'], after: ['hay53'],
-      name: 'Bake oat bars', who: 'hattie', xp: 10, needs: [{ item: 'bakery', tier: 3, n: 1 }, { item: 'hay', tier: 3, n: 1 }], line: 'Beautiful!' },
+      name: 'Bake oat bars', who: 'hattie', xp: 10, needs: [{ item: 'bakery', tier: 3, n: 1 }, { item: 'hay', tier: 4, n: 1 }], line: 'Beautiful!' },
     { id: 'hay56', land: 'hay', zone: 'stables', at: [84, 89], look: ['🔨', '✨'], after: ['hay54'],
       name: 'Paint the stable doors', who: 'ruby', xp: 10, needs: [{ item: 'bakery', tier: 4, n: 1 }], line: 'Thank you!' },
     { id: 'hay57', land: 'hay', zone: 'stables', at: [28, 44], look: ['🔨', '✨'], after: ['hay55'],
@@ -2232,7 +2267,7 @@ const TASKS = [
     { id: 'hay60', land: 'hay', zone: 'stables', at: [14, 79], look: ['🔨', '✨'], after: ['hay58'],
       name: 'Build a mounting block', who: 'mayor', xp: 11, needs: [{ item: 'wood', tier: 3, n: 1 }, { item: 'bakery', tier: 2, n: 2 }], line: 'Great work!' },
     { id: 'hay61', land: 'hay', zone: 'stables', at: [28, 54], look: ['🔨', '✨'], after: ['hay59'],
-      name: 'Bake a cake for the pony', who: 'hattie', xp: 12, needs: [{ item: 'bakery', tier: 4, n: 1 }, { item: 'hay', tier: 3, n: 1 }], line: 'Just right!' },
+      name: 'Bake a cake for the pony', who: 'hattie', xp: 12, needs: [{ item: 'bakery', tier: 4, n: 1 }, { item: 'hay', tier: 4, n: 1 }], line: 'Just right!' },
     { id: 'hay62', land: 'hay', zone: 'stables', at: [28, 74], look: ['🔨', '✨'], after: ['hay60'],
       name: 'Hang the name boards', who: 'ruby', xp: 12, needs: [{ item: 'bakery', tier: 5, n: 1 }], line: 'Wonderful!' },
     { id: 'hay63', land: 'hay', zone: 'stables', at: [70, 69], look: ['🔨', '✨'], after: ['hay61'], reward: { chest: 'blue' },
@@ -2245,7 +2280,7 @@ const TASKS = [
     { id: 'hay66', land: 'hay', zone: 'windmill', at: [42, 79], look: ['🔨', '✨'], after: ['hay64'],
       name: 'Fix the grain chute', who: 'mayor', xp: 10, needs: [{ item: 'wood', tier: 3, n: 1 }, { item: 'bakery', tier: 2, n: 2 }], line: 'Beautiful!' },
     { id: 'hay67', land: 'hay', zone: 'windmill', at: [14, 69], look: ['🔨', '✨'], after: ['hay65'],
-      name: 'Sack the flour', who: 'hattie', xp: 10, needs: [{ item: 'bakery', tier: 4, n: 1 }, { item: 'hay', tier: 4, n: 1 }], line: 'Thank you!' },
+      name: 'Sack the flour', who: 'hattie', xp: 10, needs: [{ item: 'bakery', tier: 4, n: 1 }, { item: 'hay', tier: 5, n: 1 }], line: 'Thank you!' },
     { id: 'hay68', land: 'hay', zone: 'windmill', at: [14, 44], look: ['🔨', '✨'], after: ['hay66'],
       name: 'Bake the first mill loaf', who: 'ruby', xp: 11, needs: [{ item: 'bakery', tier: 5, n: 1 }], line: 'Lovely!' },
     { id: 'hay69', land: 'hay', zone: 'windmill', at: [84, 74], look: ['🔨', '✨'], after: ['hay67'],
@@ -2269,7 +2304,7 @@ const TASKS = [
     { id: 'hay78', land: 'hay', zone: 'windmill', at: [14, 54], look: ['🔨', '✨'], after: ['hay76'],
       name: 'Bake a fruit tart', who: 'mayor', xp: 14, needs: [{ item: 'wood', tier: 4, n: 1 }, { item: 'bakery', tier: 3, n: 2 }], line: 'Lovely!' },
     { id: 'hay79', land: 'hay', zone: 'windmill', at: [14, 79], look: ['🔨', '✨'], after: ['hay77'],
-      name: 'Hang flower baskets', who: 'hattie', xp: 14, needs: [{ item: 'bakery', tier: 5, n: 1 }, { item: 'hay', tier: 5, n: 1 }], line: 'Perfect!' },
+      name: 'Hang flower baskets', who: 'hattie', xp: 14, needs: [{ item: 'bakery', tier: 5, n: 1 }, { item: 'hay', tier: 6, n: 1 }], line: 'Perfect!' },
     { id: 'hay80', land: 'hay', zone: 'windmill', at: [28, 84], look: ['🔨', '✨'], after: ['hay78'],
       name: 'Open the mill bakery', who: 'ruby', xp: 14, needs: [{ item: 'bakery', tier: 6, n: 1 }], line: 'So cozy!' },
     { id: 'hay81', land: 'hay', zone: 'windmill', at: [42, 69], look: ['🔨', '✨'], after: ['hay79'], reward: { chest: 'blue' },
@@ -2278,11 +2313,11 @@ const TASKS = [
     { id: 'fert29', land: 'fert', zone: 'leafpiles', at: [84, 89], look: ['🔨', '✨'], after: ['fert2'],
       name: 'Start a worm bin', who: 'poppy', xp: 8, needs: [{ item: 'worms', tier: 1, n: 2 }], line: 'Great work!' },
     { id: 'fert30', land: 'fert', zone: 'leafpiles', at: [14, 64], look: ['🔨', '✨'], after: ['fert2'],
-      name: 'Sift the leaf mold', who: 'hattie', xp: 8, needs: [{ item: 'fert', tier: 1, n: 2 }], line: 'Just right!' },
+      name: 'Sift the leaf mold', who: 'hattie', xp: 8, needs: [{ item: 'fert', tier: 3, n: 1 }], line: 'Just right!' },
     { id: 'fert31', land: 'fert', zone: 'leafpiles', at: [56, 84], look: ['🔨', '✨'], after: ['fert29'],
       name: 'Bag the leaves', who: 'ruby', xp: 8, needs: [{ item: 'clean', tier: 1, n: 1 }, { item: 'worms', tier: 0, n: 2 }], line: 'Wonderful!' },
     { id: 'fert32', land: 'fert', zone: 'leafpiles', at: [56, 24], look: ['🔨', '✨'], after: ['fert30'],
-      name: 'Rake the far corner', who: 'poppy', xp: 8, needs: [{ item: 'worms', tier: 1, n: 1 }, { item: 'fert', tier: 1, n: 1 }], line: 'Looks great!' },
+      name: 'Rake the far corner', who: 'poppy', xp: 8, needs: [{ item: 'worms', tier: 1, n: 1 }, { item: 'fert', tier: 3, n: 1 }], line: 'Looks great!' },
     { id: 'fert33', land: 'fert', zone: 'leafpiles', at: [84, 24], look: ['🔨', '✨'], after: ['fert31'],
       name: 'Pot up seedlings', who: 'hattie', xp: 9, needs: [{ item: 'worms', tier: 2, n: 1 }], line: 'Hooray!' },
     { id: 'fert34', land: 'fert', zone: 'leafpiles', at: [84, 69], look: ['🔨', '✨'], after: ['fert32'],
@@ -2290,11 +2325,11 @@ const TASKS = [
     { id: 'fert35', land: 'fert', zone: 'leafpiles', at: [42, 39], look: ['🔨', '✨'], after: ['fert33'],
       name: 'Turn the leaf pile', who: 'poppy', xp: 9, needs: [{ item: 'worms', tier: 2, n: 2 }], line: 'Thank you!' },
     { id: 'fert36', land: 'fert', zone: 'leafpiles', at: [42, 74], look: ['🔨', '✨'], after: ['fert34'],
-      name: 'Mend the rake handles', who: 'hattie', xp: 9, needs: [{ item: 'fert', tier: 2, n: 2 }], line: 'Lovely!' },
+      name: 'Mend the rake handles', who: 'hattie', xp: 9, needs: [{ item: 'fert', tier: 3, n: 1 }], line: 'Lovely!' },
     { id: 'fert37', land: 'fert', zone: 'leafpiles', at: [28, 54], look: ['🔨', '✨'], after: ['fert35'], reward: { chest: 'brown' },
       name: 'Sweep the stepping stones', who: 'ruby', xp: 9, needs: [{ item: 'clean', tier: 1, n: 1 }, { item: 'worms', tier: 0, n: 2 }, { stat: 'sold', n: 3 }], line: 'Perfect!' },
     { id: 'fert38', land: 'fert', zone: 'leafpiles', at: [28, 69], look: ['🔨', '✨'], after: ['fert36'],
-      name: 'Plant bulbs for spring', who: 'poppy', xp: 10, needs: [{ item: 'worms', tier: 2, n: 1 }, { item: 'fert', tier: 1, n: 1 }], line: 'So cozy!' },
+      name: 'Plant bulbs for spring', who: 'poppy', xp: 10, needs: [{ item: 'worms', tier: 2, n: 1 }, { item: 'fert', tier: 3, n: 1 }], line: 'So cozy!' },
     { id: 'fert39', land: 'fert', zone: 'leafpiles', at: [42, 89], look: ['🔨', '✨'], after: ['fert37'],
       name: 'Lay a bark path', who: 'hattie', xp: 10, needs: [{ item: 'worms', tier: 3, n: 1 }], line: 'Great work!' },
     { id: 'fert40', land: 'fert', zone: 'leafpiles', at: [70, 74], look: ['🔨', '✨'], after: ['fert38'],
@@ -2302,11 +2337,11 @@ const TASKS = [
     { id: 'fert41', land: 'fert', zone: 'leafpiles', at: [42, 29], look: ['🔨', '✨'], after: ['fert39'],
       name: 'Clean the wheelbarrow', who: 'poppy', xp: 10, needs: [{ item: 'worms', tier: 2, n: 2 }], line: 'Wonderful!' },
     { id: 'fert42', land: 'fert', zone: 'leafpiles', at: [42, 49], look: ['🔨', '✨'], after: ['fert40'],
-      name: 'Plant ferns under the trees', who: 'hattie', xp: 11, needs: [{ item: 'fert', tier: 2, n: 2 }], line: 'Looks great!' },
+      name: 'Plant ferns under the trees', who: 'hattie', xp: 11, needs: [{ item: 'fert', tier: 3, n: 1 }], line: 'Looks great!' },
     { id: 'fert43', land: 'fert', zone: 'leafpiles', at: [84, 79], look: ['🔨', '✨'], after: ['fert41'],
       name: 'Build a bug hotel', who: 'ruby', xp: 11, needs: [{ item: 'clean', tier: 1, n: 1 }, { item: 'worms', tier: 0, n: 2 }], line: 'Hooray!' },
     { id: 'fert44', land: 'fert', zone: 'leafpiles', at: [56, 34], look: ['🔨', '✨'], after: ['fert42'],
-      name: 'Sort the pots', who: 'poppy', xp: 11, needs: [{ item: 'worms', tier: 2, n: 1 }, { item: 'fert', tier: 2, n: 1 }], line: 'Beautiful!' },
+      name: 'Sort the pots', who: 'poppy', xp: 11, needs: [{ item: 'worms', tier: 2, n: 1 }, { item: 'fert', tier: 3, n: 1 }], line: 'Beautiful!' },
     { id: 'fert45', land: 'fert', zone: 'leafpiles', at: [84, 34], look: ['🔨', '✨'], after: ['fert43'],
       name: 'Put up a potting bench', who: 'hattie', xp: 11, needs: [{ item: 'worms', tier: 3, n: 1 }], line: 'Thank you!' },
     { id: 'fert46', land: 'fert', zone: 'leafpiles', at: [14, 74], look: ['🔨', '✨'], after: ['fert44'], reward: { chest: 'blue' },
@@ -2315,11 +2350,11 @@ const TASKS = [
     { id: 'fert47', land: 'fert', zone: 'compostbins', at: [14, 89], look: ['🔨', '✨'], after: ['fert14'],
       name: 'Feed the worms', who: 'poppy', xp: 9, needs: [{ item: 'worms', tier: 3, n: 1 }], line: 'Lovely!' },
     { id: 'fert48', land: 'fert', zone: 'compostbins', at: [84, 89], look: ['🔨', '✨'], after: ['fert14'],
-      name: 'Sort the scraps', who: 'hattie', xp: 10, needs: [{ item: 'fert', tier: 3, n: 2 }], line: 'Perfect!' },
+      name: 'Sort the scraps', who: 'hattie', xp: 10, needs: [{ item: 'fert', tier: 4, n: 1 }], line: 'Perfect!' },
     { id: 'fert49', land: 'fert', zone: 'compostbins', at: [14, 24], look: ['🔨', '✨'], after: ['fert47'],
       name: 'Shred the cardboard', who: 'ruby', xp: 10, needs: [{ item: 'clean', tier: 2, n: 1 }, { item: 'worms', tier: 1, n: 2 }], line: 'So cozy!' },
     { id: 'fert50', land: 'fert', zone: 'compostbins', at: [42, 49], look: ['🔨', '✨'], after: ['fert48'],
-      name: 'Build a worm tower', who: 'poppy', xp: 10, needs: [{ item: 'worms', tier: 3, n: 1 }, { item: 'fert', tier: 2, n: 1 }], line: 'Great work!' },
+      name: 'Build a worm tower', who: 'poppy', xp: 10, needs: [{ item: 'worms', tier: 3, n: 1 }, { item: 'fert', tier: 3, n: 1 }], line: 'Great work!' },
     { id: 'fert51', land: 'fert', zone: 'compostbins', at: [42, 64], look: ['🔨', '✨'], after: ['fert49'],
       name: 'Fill the sieve', who: 'hattie', xp: 10, needs: [{ item: 'worms', tier: 4, n: 1 }], line: 'Just right!' },
     { id: 'fert52', land: 'fert', zone: 'compostbins', at: [42, 34], look: ['🔨', '✨'], after: ['fert50'],
@@ -2331,7 +2366,7 @@ const TASKS = [
     { id: 'fert55', land: 'fert', zone: 'compostbins', at: [84, 29], look: ['🔨', '✨'], after: ['fert53'], reward: { chest: 'brown' },
       name: 'Pot up herbs', who: 'ruby', xp: 11, needs: [{ item: 'clean', tier: 2, n: 1 }, { item: 'worms', tier: 1, n: 2 }, { stat: 'sold', n: 5 }], line: 'Beautiful!' },
     { id: 'fert56', land: 'fert', zone: 'compostbins', at: [70, 74], look: ['🔨', '✨'], after: ['fert54'],
-      name: 'Mix potting soil', who: 'poppy', xp: 12, needs: [{ item: 'worms', tier: 3, n: 1 }, { item: 'fert', tier: 3, n: 1 }], line: 'Thank you!' },
+      name: 'Mix potting soil', who: 'poppy', xp: 12, needs: [{ item: 'worms', tier: 3, n: 1 }, { item: 'fert', tier: 4, n: 1 }], line: 'Thank you!' },
     { id: 'fert57', land: 'fert', zone: 'compostbins', at: [70, 59], look: ['🔨', '✨'], after: ['fert55'],
       name: 'Clean the tool wall', who: 'hattie', xp: 12, needs: [{ item: 'worms', tier: 4, n: 1 }], line: 'Lovely!' },
     { id: 'fert58', land: 'fert', zone: 'compostbins', at: [28, 29], look: ['🔨', '✨'], after: ['fert56'],
@@ -2343,7 +2378,7 @@ const TASKS = [
     { id: 'fert61', land: 'fert', zone: 'compostbins', at: [84, 54], look: ['🔨', '✨'], after: ['fert59'],
       name: 'Stack the pots', who: 'ruby', xp: 13, needs: [{ item: 'clean', tier: 3, n: 1 }, { item: 'worms', tier: 2, n: 2 }], line: 'Just right!' },
     { id: 'fert62', land: 'fert', zone: 'compostbins', at: [14, 34], look: ['🔨', '✨'], after: ['fert60'],
-      name: 'Plant a herb garden', who: 'poppy', xp: 13, needs: [{ item: 'worms', tier: 4, n: 1 }, { item: 'fert', tier: 3, n: 1 }], line: 'Wonderful!' },
+      name: 'Plant a herb garden', who: 'poppy', xp: 13, needs: [{ item: 'worms', tier: 4, n: 1 }, { item: 'fert', tier: 4, n: 1 }], line: 'Wonderful!' },
     { id: 'fert63', land: 'fert', zone: 'compostbins', at: [14, 79], look: ['🔨', '✨'], after: ['fert61'],
       name: 'Brew compost tea', who: 'hattie', xp: 14, needs: [{ item: 'worms', tier: 5, n: 1 }], line: 'Looks great!' },
     { id: 'fert64', land: 'fert', zone: 'compostbins', at: [28, 54], look: ['🔨', '✨'], after: ['fert62'], reward: { chest: 'blue' },
@@ -2356,7 +2391,7 @@ const TASKS = [
     { id: 'fert67', land: 'fert', zone: 'mushrooms', at: [42, 89], look: ['🔨', '✨'], after: ['fert65'],
       name: 'Water the mushroom logs', who: 'ruby', xp: 12, needs: [{ item: 'clean', tier: 3, n: 1 }, { item: 'worms', tier: 2, n: 2 }], line: 'Thank you!' },
     { id: 'fert68', land: 'fert', zone: 'mushrooms', at: [14, 89], look: ['🔨', '✨'], after: ['fert66'],
-      name: 'Plant shade flowers', who: 'poppy', xp: 12, needs: [{ item: 'worms', tier: 4, n: 1 }, { item: 'fert', tier: 4, n: 1 }], line: 'Lovely!' },
+      name: 'Plant shade flowers', who: 'poppy', xp: 12, needs: [{ item: 'worms', tier: 4, n: 1 }, { item: 'fert', tier: 5, n: 1 }], line: 'Lovely!' },
     { id: 'fert69', land: 'fert', zone: 'mushrooms', at: [56, 24], look: ['🔨', '✨'], after: ['fert67'],
       name: 'Build a log path', who: 'hattie', xp: 12, needs: [{ item: 'worms', tier: 5, n: 1 }], line: 'Perfect!' },
     { id: 'fert70', land: 'fert', zone: 'mushrooms', at: [42, 74], look: ['🔨', '✨'], after: ['fert68'],
@@ -2380,7 +2415,7 @@ const TASKS = [
     { id: 'fert79', land: 'fert', zone: 'mushrooms', at: [84, 39], look: ['🔨', '✨'], after: ['fert77'],
       name: 'Weave a willow arch', who: 'ruby', xp: 16, needs: [{ item: 'clean', tier: 4, n: 1 }, { item: 'worms', tier: 3, n: 2 }], line: 'Perfect!' },
     { id: 'fert80', land: 'fert', zone: 'mushrooms', at: [14, 24], look: ['🔨', '✨'], after: ['fert78'],
-      name: 'Set up a fairy door', who: 'poppy', xp: 16, needs: [{ item: 'worms', tier: 5, n: 1 }, { item: 'fert', tier: 5, n: 1 }], line: 'So cozy!' },
+      name: 'Set up a fairy door', who: 'poppy', xp: 16, needs: [{ item: 'worms', tier: 5, n: 1 }, { item: 'fert', tier: 6, n: 1 }], line: 'So cozy!' },
     { id: 'fert81', land: 'fert', zone: 'mushrooms', at: [14, 49], look: ['🔨', '✨'], after: ['fert79'],
       name: 'Hold a midnight picnic', who: 'hattie', xp: 16, needs: [{ item: 'worms', tier: 6, n: 1 }], line: 'Great work!' },
     { id: 'fert82', land: 'fert', zone: 'mushrooms', at: [56, 49], look: ['🔨', '✨'], after: ['fert80'], reward: { chest: 'blue' },
@@ -2389,11 +2424,11 @@ const TASKS = [
     { id: 'aqua29', land: 'aqua', zone: 'muddyshore', at: [14, 89], look: ['🔨', '✨'], after: ['aqua2'],
       name: 'Saw the first planks', who: 'finn', xp: 9, needs: [{ item: 'boat', tier: 1, n: 2 }], line: 'Just right!' },
     { id: 'aqua30', land: 'aqua', zone: 'muddyshore', at: [84, 89], look: ['🔨', '✨'], after: ['aqua2'],
-      name: 'Build a little jetty', who: 'ruby', xp: 9, needs: [{ item: 'aqua', tier: 1, n: 2 }], line: 'Wonderful!' },
+      name: 'Build a little jetty', who: 'ruby', xp: 9, needs: [{ item: 'aqua', tier: 3, n: 1 }], line: 'Wonderful!' },
     { id: 'aqua31', land: 'aqua', zone: 'muddyshore', at: [14, 49], look: ['🔨', '✨'], after: ['aqua29'],
       name: 'Rake out the reeds', who: 'poppy', xp: 10, needs: [{ item: 'fishing', tier: 1, n: 1 }, { item: 'boat', tier: 0, n: 2 }], line: 'Looks great!' },
     { id: 'aqua32', land: 'aqua', zone: 'muddyshore', at: [84, 49], look: ['🔨', '✨'], after: ['aqua30'],
-      name: 'Fix the fishing stool', who: 'finn', xp: 10, needs: [{ item: 'boat', tier: 1, n: 1 }, { item: 'aqua', tier: 1, n: 1 }], line: 'Hooray!' },
+      name: 'Fix the fishing stool', who: 'finn', xp: 10, needs: [{ item: 'boat', tier: 1, n: 1 }, { item: 'aqua', tier: 3, n: 1 }], line: 'Hooray!' },
     { id: 'aqua33', land: 'aqua', zone: 'muddyshore', at: [42, 24], look: ['🔨', '✨'], after: ['aqua31'],
       name: 'Tie up the old raft', who: 'ruby', xp: 10, needs: [{ item: 'boat', tier: 2, n: 1 }], line: 'Beautiful!' },
     { id: 'aqua34', land: 'aqua', zone: 'muddyshore', at: [42, 89], look: ['🔨', '✨'], after: ['aqua32'],
@@ -2401,11 +2436,11 @@ const TASKS = [
     { id: 'aqua35', land: 'aqua', zone: 'muddyshore', at: [28, 79], look: ['🔨', '✨'], after: ['aqua33'],
       name: 'Build a bait box', who: 'finn', xp: 11, needs: [{ item: 'boat', tier: 2, n: 2 }], line: 'Lovely!' },
     { id: 'aqua36', land: 'aqua', zone: 'muddyshore', at: [84, 24], look: ['🔨', '✨'], after: ['aqua34'],
-      name: 'Patch the old canoe', who: 'ruby', xp: 11, needs: [{ item: 'aqua', tier: 2, n: 2 }], line: 'Perfect!' },
+      name: 'Patch the old canoe', who: 'ruby', xp: 11, needs: [{ item: 'aqua', tier: 3, n: 1 }], line: 'Perfect!' },
     { id: 'aqua37', land: 'aqua', zone: 'muddyshore', at: [70, 79], look: ['🔨', '✨'], after: ['aqua35'], reward: { chest: 'brown' },
       name: 'Plant marsh flowers', who: 'poppy', xp: 11, needs: [{ item: 'fishing', tier: 1, n: 1 }, { item: 'boat', tier: 0, n: 2 }, { stat: 'sold', n: 3 }], line: 'So cozy!' },
     { id: 'aqua38', land: 'aqua', zone: 'muddyshore', at: [70, 59], look: ['🔨', '✨'], after: ['aqua36'],
-      name: 'Mend the fishing nets', who: 'finn', xp: 12, needs: [{ item: 'boat', tier: 2, n: 1 }, { item: 'aqua', tier: 1, n: 1 }], line: 'Great work!' },
+      name: 'Mend the fishing nets', who: 'finn', xp: 12, needs: [{ item: 'boat', tier: 2, n: 1 }, { item: 'aqua', tier: 3, n: 1 }], line: 'Great work!' },
     { id: 'aqua39', land: 'aqua', zone: 'muddyshore', at: [56, 39], look: ['🔨', '✨'], after: ['aqua37'],
       name: 'Build a frog log', who: 'ruby', xp: 12, needs: [{ item: 'boat', tier: 3, n: 1 }], line: 'Just right!' },
     { id: 'aqua40', land: 'aqua', zone: 'muddyshore', at: [28, 54], look: ['🔨', '✨'], after: ['aqua38'],
@@ -2413,11 +2448,11 @@ const TASKS = [
     { id: 'aqua41', land: 'aqua', zone: 'muddyshore', at: [70, 44], look: ['🔨', '✨'], after: ['aqua39'],
       name: 'Clear the shallows', who: 'finn', xp: 12, needs: [{ item: 'boat', tier: 2, n: 2 }], line: 'Looks great!' },
     { id: 'aqua42', land: 'aqua', zone: 'muddyshore', at: [28, 29], look: ['🔨', '✨'], after: ['aqua40'],
-      name: 'Build a bird hide', who: 'ruby', xp: 13, needs: [{ item: 'aqua', tier: 2, n: 2 }], line: 'Hooray!' },
+      name: 'Build a bird hide', who: 'ruby', xp: 13, needs: [{ item: 'aqua', tier: 3, n: 1 }], line: 'Hooray!' },
     { id: 'aqua43', land: 'aqua', zone: 'muddyshore', at: [84, 39], look: ['🔨', '✨'], after: ['aqua41'],
       name: 'Paint the jetty', who: 'poppy', xp: 13, needs: [{ item: 'fishing', tier: 1, n: 1 }, { item: 'boat', tier: 0, n: 2 }], line: 'Beautiful!' },
     { id: 'aqua44', land: 'aqua', zone: 'muddyshore', at: [42, 64], look: ['🔨', '✨'], after: ['aqua42'],
-      name: 'Put up a fishing sign', who: 'finn', xp: 13, needs: [{ item: 'boat', tier: 2, n: 1 }, { item: 'aqua', tier: 2, n: 1 }], line: 'Thank you!' },
+      name: 'Put up a fishing sign', who: 'finn', xp: 13, needs: [{ item: 'boat', tier: 2, n: 1 }, { item: 'aqua', tier: 3, n: 1 }], line: 'Thank you!' },
     { id: 'aqua45', land: 'aqua', zone: 'muddyshore', at: [56, 29], look: ['🔨', '✨'], after: ['aqua43'],
       name: 'Build a rowing boat', who: 'ruby', xp: 13, needs: [{ item: 'boat', tier: 3, n: 1 }], line: 'Lovely!' },
     { id: 'aqua46', land: 'aqua', zone: 'muddyshore', at: [14, 39], look: ['🔨', '✨'], after: ['aqua44'], reward: { chest: 'blue' },
@@ -2430,7 +2465,7 @@ const TASKS = [
     { id: 'aqua49', land: 'aqua', zone: 'lilypond', at: [84, 24], look: ['🔨', '✨'], after: ['aqua47'],
       name: 'Clean the bridge rails', who: 'poppy', xp: 13, needs: [{ item: 'fishing', tier: 2, n: 1 }, { item: 'boat', tier: 1, n: 2 }], line: 'Great work!' },
     { id: 'aqua50', land: 'aqua', zone: 'lilypond', at: [14, 44], look: ['🔨', '✨'], after: ['aqua48'],
-      name: 'Fix the bridge steps', who: 'finn', xp: 13, needs: [{ item: 'boat', tier: 3, n: 1 }, { item: 'aqua', tier: 2, n: 1 }], line: 'Just right!' },
+      name: 'Fix the bridge steps', who: 'finn', xp: 13, needs: [{ item: 'boat', tier: 3, n: 1 }, { item: 'aqua', tier: 3, n: 1 }], line: 'Just right!' },
     { id: 'aqua51', land: 'aqua', zone: 'lilypond', at: [56, 89], look: ['🔨', '✨'], after: ['aqua49'],
       name: 'Feed the koi', who: 'ruby', xp: 13, needs: [{ item: 'boat', tier: 4, n: 1 }], line: 'Wonderful!' },
     { id: 'aqua52', land: 'aqua', zone: 'lilypond', at: [84, 74], look: ['🔨', '✨'], after: ['aqua50'],
@@ -2442,7 +2477,7 @@ const TASKS = [
     { id: 'aqua55', land: 'aqua', zone: 'lilypond', at: [56, 54], look: ['🔨', '✨'], after: ['aqua53'], reward: { chest: 'brown' },
       name: 'Build a fish shelter', who: 'poppy', xp: 15, needs: [{ item: 'fishing', tier: 2, n: 1 }, { item: 'boat', tier: 1, n: 2 }, { stat: 'sold', n: 5 }], line: 'Thank you!' },
     { id: 'aqua56', land: 'aqua', zone: 'lilypond', at: [14, 64], look: ['🔨', '✨'], after: ['aqua54'],
-      name: 'Paint the lanterns', who: 'finn', xp: 15, needs: [{ item: 'boat', tier: 3, n: 1 }, { item: 'aqua', tier: 3, n: 1 }], line: 'Lovely!' },
+      name: 'Paint the lanterns', who: 'finn', xp: 15, needs: [{ item: 'boat', tier: 3, n: 1 }, { item: 'aqua', tier: 4, n: 1 }], line: 'Lovely!' },
     { id: 'aqua57', land: 'aqua', zone: 'lilypond', at: [84, 39], look: ['🔨', '✨'], after: ['aqua55'],
       name: 'Repair the stone edge', who: 'ruby', xp: 15, needs: [{ item: 'boat', tier: 4, n: 1 }], line: 'Perfect!' },
     { id: 'aqua58', land: 'aqua', zone: 'lilypond', at: [28, 89], look: ['🔨', '✨'], after: ['aqua56'],
@@ -2454,7 +2489,7 @@ const TASKS = [
     { id: 'aqua61', land: 'aqua', zone: 'lilypond', at: [14, 54], look: ['🔨', '✨'], after: ['aqua59'],
       name: 'Set out a bench', who: 'poppy', xp: 17, needs: [{ item: 'fishing', tier: 3, n: 1 }, { item: 'boat', tier: 2, n: 2 }], line: 'Wonderful!' },
     { id: 'aqua62', land: 'aqua', zone: 'lilypond', at: [70, 44], look: ['🔨', '✨'], after: ['aqua60'],
-      name: 'Lay a stepping stone path', who: 'finn', xp: 17, needs: [{ item: 'boat', tier: 4, n: 1 }, { item: 'aqua', tier: 3, n: 1 }], line: 'Looks great!' },
+      name: 'Lay a stepping stone path', who: 'finn', xp: 17, needs: [{ item: 'boat', tier: 4, n: 1 }, { item: 'aqua', tier: 4, n: 1 }], line: 'Looks great!' },
     { id: 'aqua63', land: 'aqua', zone: 'lilypond', at: [28, 49], look: ['🔨', '✨'], after: ['aqua61'],
       name: 'Float little candle boats', who: 'ruby', xp: 18, needs: [{ item: 'boat', tier: 5, n: 1 }], line: 'Hooray!' },
     { id: 'aqua64', land: 'aqua', zone: 'lilypond', at: [84, 59], look: ['🔨', '✨'], after: ['aqua62'], reward: { chest: 'blue' },
@@ -2467,7 +2502,7 @@ const TASKS = [
     { id: 'aqua67', land: 'aqua', zone: 'boatdock', at: [14, 69], look: ['🔨', '✨'], after: ['aqua65'],
       name: 'Paint the rowboat', who: 'poppy', xp: 14, needs: [{ item: 'fishing', tier: 3, n: 1 }, { item: 'boat', tier: 2, n: 2 }], line: 'Lovely!' },
     { id: 'aqua68', land: 'aqua', zone: 'boatdock', at: [42, 74], look: ['🔨', '✨'], after: ['aqua66'],
-      name: 'Rig a sail', who: 'finn', xp: 15, needs: [{ item: 'boat', tier: 4, n: 1 }, { item: 'aqua', tier: 4, n: 1 }], line: 'Perfect!' },
+      name: 'Rig a sail', who: 'finn', xp: 15, needs: [{ item: 'boat', tier: 4, n: 1 }, { item: 'aqua', tier: 5, n: 1 }], line: 'Perfect!' },
     { id: 'aqua69', land: 'aqua', zone: 'boatdock', at: [14, 34], look: ['🔨', '✨'], after: ['aqua67'],
       name: 'Coil the ropes', who: 'ruby', xp: 15, needs: [{ item: 'boat', tier: 5, n: 1 }], line: 'So cozy!' },
     { id: 'aqua70', land: 'aqua', zone: 'boatdock', at: [84, 29], look: ['🔨', '✨'], after: ['aqua68'],
@@ -2491,7 +2526,7 @@ const TASKS = [
     { id: 'aqua79', land: 'aqua', zone: 'boatdock', at: [70, 84], look: ['🔨', '✨'], after: ['aqua77'],
       name: 'Fit the mast', who: 'poppy', xp: 19, needs: [{ item: 'fishing', tier: 4, n: 1 }, { item: 'boat', tier: 3, n: 2 }], line: 'So cozy!' },
     { id: 'aqua80', land: 'aqua', zone: 'boatdock', at: [70, 49], look: ['🔨', '✨'], after: ['aqua78'],
-      name: 'Launch the sailboat', who: 'finn', xp: 20, needs: [{ item: 'boat', tier: 5, n: 1 }, { item: 'aqua', tier: 5, n: 1 }], line: 'Great work!' },
+      name: 'Launch the sailboat', who: 'finn', xp: 20, needs: [{ item: 'boat', tier: 5, n: 1 }, { item: 'aqua', tier: 6, n: 1 }], line: 'Great work!' },
     { id: 'aqua81', land: 'aqua', zone: 'boatdock', at: [28, 64], look: ['🔨', '✨'], after: ['aqua79'],
       name: 'Light the harbor lamp', who: 'ruby', xp: 20, needs: [{ item: 'boat', tier: 6, n: 1 }], line: 'Just right!' },
     { id: 'aqua82', land: 'aqua', zone: 'boatdock', at: [14, 24], look: ['🔨', '✨'], after: ['aqua80'], reward: { chest: 'blue' },
@@ -2500,11 +2535,11 @@ const TASKS = [
     { id: 'flower30', land: 'flower', zone: 'gardengate', at: [14, 89], look: ['🔨', '✨'], after: ['flower6'],
       name: 'Set up the first beehive', who: 'poppy', xp: 14, needs: [{ item: 'honey', tier: 1, n: 2 }], line: 'Wonderful!' },
     { id: 'flower31', land: 'flower', zone: 'gardengate', at: [84, 89], look: ['🔨', '✨'], after: ['flower6'],
-      name: 'Trim the hedges', who: 'mayor', xp: 15, needs: [{ item: 'flower', tier: 1, n: 2 }], line: 'Looks great!' },
+      name: 'Trim the hedges', who: 'mayor', xp: 15, needs: [{ item: 'flower', tier: 3, n: 1 }], line: 'Looks great!' },
     { id: 'flower32', land: 'flower', zone: 'gardengate', at: [84, 49], look: ['🔨', '✨'], after: ['flower30'],
       name: 'Paint the gate', who: 'ruby', xp: 15, needs: [{ item: 'decor', tier: 1, n: 1 }, { item: 'honey', tier: 0, n: 2 }], line: 'Hooray!' },
     { id: 'flower33', land: 'flower', zone: 'gardengate', at: [14, 74], look: ['🔨', '✨'], after: ['flower31'],
-      name: 'Plant lavender', who: 'poppy', xp: 15, needs: [{ item: 'honey', tier: 1, n: 1 }, { item: 'flower', tier: 1, n: 1 }], line: 'Beautiful!' },
+      name: 'Plant lavender', who: 'poppy', xp: 15, needs: [{ item: 'honey', tier: 1, n: 1 }, { item: 'flower', tier: 3, n: 1 }], line: 'Beautiful!' },
     { id: 'flower34', land: 'flower', zone: 'gardengate', at: [56, 89], look: ['🔨', '✨'], after: ['flower32'],
       name: 'Lay a gravel path', who: 'mayor', xp: 16, needs: [{ item: 'honey', tier: 2, n: 1 }], line: 'Thank you!' },
     { id: 'flower35', land: 'flower', zone: 'gardengate', at: [70, 39], look: ['🔨', '✨'], after: ['flower33'],
@@ -2512,11 +2547,11 @@ const TASKS = [
     { id: 'flower36', land: 'flower', zone: 'gardengate', at: [56, 59], look: ['🔨', '✨'], after: ['flower34'],
       name: 'Plant roses by the fence', who: 'poppy', xp: 17, needs: [{ item: 'honey', tier: 2, n: 2 }], line: 'Perfect!' },
     { id: 'flower37', land: 'flower', zone: 'gardengate', at: [14, 44], look: ['🔨', '✨'], after: ['flower35'],
-      name: 'Hang a flower basket', who: 'mayor', xp: 17, needs: [{ item: 'flower', tier: 2, n: 2 }], line: 'So cozy!' },
+      name: 'Hang a flower basket', who: 'mayor', xp: 17, needs: [{ item: 'flower', tier: 3, n: 1 }], line: 'So cozy!' },
     { id: 'flower38', land: 'flower', zone: 'gardengate', at: [70, 79], look: ['🔨', '✨'], after: ['flower36'], reward: { chest: 'brown' },
       name: 'Fix the letterbox', who: 'ruby', xp: 17, needs: [{ item: 'decor', tier: 1, n: 1 }, { item: 'honey', tier: 0, n: 2 }, { stat: 'sold', n: 3 }], line: 'Great work!' },
     { id: 'flower39', land: 'flower', zone: 'gardengate', at: [28, 69], look: ['🔨', '✨'], after: ['flower37'],
-      name: 'Plant a wildflower strip', who: 'poppy', xp: 18, needs: [{ item: 'honey', tier: 2, n: 1 }, { item: 'flower', tier: 1, n: 1 }], line: 'Just right!' },
+      name: 'Plant a wildflower strip', who: 'poppy', xp: 18, needs: [{ item: 'honey', tier: 2, n: 1 }, { item: 'flower', tier: 3, n: 1 }], line: 'Just right!' },
     { id: 'flower40', land: 'flower', zone: 'gardengate', at: [28, 84], look: ['🔨', '✨'], after: ['flower38'],
       name: 'Make honey for the Mayor', who: 'mayor', xp: 18, needs: [{ item: 'honey', tier: 3, n: 1 }], line: 'Wonderful!' },
     { id: 'flower41', land: 'flower', zone: 'gardengate', at: [42, 64], look: ['🔨', '✨'], after: ['flower39'],
@@ -2524,11 +2559,11 @@ const TASKS = [
     { id: 'flower42', land: 'flower', zone: 'gardengate', at: [70, 54], look: ['🔨', '✨'], after: ['flower40'],
       name: 'Plant sweet peas', who: 'poppy', xp: 19, needs: [{ item: 'honey', tier: 2, n: 2 }], line: 'Hooray!' },
     { id: 'flower43', land: 'flower', zone: 'gardengate', at: [14, 34], look: ['🔨', '✨'], after: ['flower41'],
-      name: 'Fill the watering cans', who: 'mayor', xp: 20, needs: [{ item: 'flower', tier: 2, n: 2 }], line: 'Beautiful!' },
+      name: 'Fill the watering cans', who: 'mayor', xp: 20, needs: [{ item: 'flower', tier: 3, n: 1 }], line: 'Beautiful!' },
     { id: 'flower44', land: 'flower', zone: 'gardengate', at: [84, 59], look: ['🔨', '✨'], after: ['flower42'],
       name: 'Weed the path', who: 'ruby', xp: 20, needs: [{ item: 'decor', tier: 1, n: 1 }, { item: 'honey', tier: 0, n: 2 }], line: 'Thank you!' },
     { id: 'flower45', land: 'flower', zone: 'gardengate', at: [56, 69], look: ['🔨', '✨'], after: ['flower43'],
-      name: 'Build a garden arch', who: 'poppy', xp: 20, needs: [{ item: 'honey', tier: 2, n: 1 }, { item: 'flower', tier: 2, n: 1 }], line: 'Lovely!' },
+      name: 'Build a garden arch', who: 'poppy', xp: 20, needs: [{ item: 'honey', tier: 2, n: 1 }, { item: 'flower', tier: 3, n: 1 }], line: 'Lovely!' },
     { id: 'flower46', land: 'flower', zone: 'gardengate', at: [84, 34], look: ['🔨', '✨'], after: ['flower44'],
       name: 'Put out pots of herbs', who: 'mayor', xp: 21, needs: [{ item: 'honey', tier: 3, n: 1 }], line: 'Perfect!' },
     { id: 'flower47', land: 'flower', zone: 'gardengate', at: [84, 74], look: ['🔨', '✨'], after: ['flower45'], reward: { chest: 'blue' },
@@ -2537,11 +2572,11 @@ const TASKS = [
     { id: 'flower48', land: 'flower', zone: 'rosearch', at: [84, 89], look: ['🔨', '✨'], after: ['flower13'],
       name: 'Feed the roses', who: 'poppy', xp: 17, needs: [{ item: 'honey', tier: 3, n: 1 }], line: 'So cozy!' },
     { id: 'flower49', land: 'flower', zone: 'rosearch', at: [56, 44], look: ['🔨', '✨'], after: ['flower13'],
-      name: 'Tie up the climbers', who: 'mayor', xp: 17, needs: [{ item: 'flower', tier: 3, n: 2 }], line: 'Great work!' },
+      name: 'Tie up the climbers', who: 'mayor', xp: 17, needs: [{ item: 'flower', tier: 4, n: 1 }], line: 'Great work!' },
     { id: 'flower50', land: 'flower', zone: 'rosearch', at: [14, 79], look: ['🔨', '✨'], after: ['flower48'],
       name: 'Plant rose bushes', who: 'ruby', xp: 18, needs: [{ item: 'decor', tier: 2, n: 1 }, { item: 'honey', tier: 1, n: 2 }], line: 'Just right!' },
     { id: 'flower51', land: 'flower', zone: 'rosearch', at: [14, 24], look: ['🔨', '✨'], after: ['flower49'],
-      name: 'Collect rose petals', who: 'poppy', xp: 18, needs: [{ item: 'honey', tier: 3, n: 1 }, { item: 'flower', tier: 2, n: 1 }], line: 'Wonderful!' },
+      name: 'Collect rose petals', who: 'poppy', xp: 18, needs: [{ item: 'honey', tier: 3, n: 1 }, { item: 'flower', tier: 3, n: 1 }], line: 'Wonderful!' },
     { id: 'flower52', land: 'flower', zone: 'rosearch', at: [84, 74], look: ['🔨', '✨'], after: ['flower50'],
       name: 'Make rose honey', who: 'mayor', xp: 19, needs: [{ item: 'honey', tier: 4, n: 1 }], line: 'Looks great!' },
     { id: 'flower53', land: 'flower', zone: 'rosearch', at: [42, 29], look: ['🔨', '✨'], after: ['flower51'],
@@ -2553,7 +2588,7 @@ const TASKS = [
     { id: 'flower56', land: 'flower', zone: 'rosearch', at: [56, 84], look: ['🔨', '✨'], after: ['flower54'], reward: { chest: 'brown' },
       name: 'Build a rose pergola', who: 'ruby', xp: 21, needs: [{ item: 'decor', tier: 2, n: 1 }, { item: 'honey', tier: 1, n: 2 }, { stat: 'sold', n: 5 }], line: 'Lovely!' },
     { id: 'flower57', land: 'flower', zone: 'rosearch', at: [28, 69], look: ['🔨', '✨'], after: ['flower55'],
-      name: 'Prune the old roses', who: 'poppy', xp: 21, needs: [{ item: 'honey', tier: 3, n: 1 }, { item: 'flower', tier: 3, n: 1 }], line: 'Perfect!' },
+      name: 'Prune the old roses', who: 'poppy', xp: 21, needs: [{ item: 'honey', tier: 3, n: 1 }, { item: 'flower', tier: 4, n: 1 }], line: 'Perfect!' },
     { id: 'flower58', land: 'flower', zone: 'rosearch', at: [84, 34], look: ['🔨', '✨'], after: ['flower56'],
       name: 'Start a hedge maze', who: 'mayor', xp: 22, needs: [{ item: 'honey', tier: 4, n: 1 }], line: 'So cozy!' },
     { id: 'flower59', land: 'flower', zone: 'rosearch', at: [42, 49], look: ['🔨', '✨'], after: ['flower57'],
@@ -2565,7 +2600,7 @@ const TASKS = [
     { id: 'flower62', land: 'flower', zone: 'rosearch', at: [14, 89], look: ['🔨', '✨'], after: ['flower60'],
       name: 'Make rose candles', who: 'ruby', xp: 23, needs: [{ item: 'decor', tier: 3, n: 1 }, { item: 'honey', tier: 2, n: 2 }], line: 'Looks great!' },
     { id: 'flower63', land: 'flower', zone: 'rosearch', at: [42, 39], look: ['🔨', '✨'], after: ['flower61'],
-      name: 'Paint the fountain', who: 'poppy', xp: 24, needs: [{ item: 'honey', tier: 4, n: 1 }, { item: 'flower', tier: 3, n: 1 }], line: 'Hooray!' },
+      name: 'Paint the fountain', who: 'poppy', xp: 24, needs: [{ item: 'honey', tier: 4, n: 1 }, { item: 'flower', tier: 4, n: 1 }], line: 'Hooray!' },
     { id: 'flower64', land: 'flower', zone: 'rosearch', at: [56, 34], look: ['🔨', '✨'], after: ['flower62'],
       name: 'Hang a bird feeder', who: 'mayor', xp: 24, needs: [{ item: 'honey', tier: 5, n: 1 }], line: 'Beautiful!' },
     { id: 'flower65', land: 'flower', zone: 'rosearch', at: [70, 49], look: ['🔨', '✨'], after: ['flower63'], reward: { chest: 'blue' },
@@ -2574,11 +2609,11 @@ const TASKS = [
     { id: 'flower66', land: 'flower', zone: 'greenhouse', at: [84, 79], look: ['🔨', '✨'], after: ['flower22'],
       name: 'Pot up orchids', who: 'poppy', xp: 20, needs: [{ item: 'honey', tier: 4, n: 1 }], line: 'Thank you!' },
     { id: 'flower67', land: 'flower', zone: 'greenhouse', at: [84, 24], look: ['🔨', '✨'], after: ['flower22'],
-      name: 'Clean the glass', who: 'mayor', xp: 20, needs: [{ item: 'flower', tier: 5, n: 1 }], line: 'Lovely!' },
+      name: 'Clean the glass', who: 'mayor', xp: 20, needs: [{ item: 'flower', tier: 6, n: 1 }], line: 'Lovely!' },
     { id: 'flower68', land: 'flower', zone: 'greenhouse', at: [14, 89], look: ['🔨', '✨'], after: ['flower66'],
       name: 'Mend the vents', who: 'ruby', xp: 21, needs: [{ item: 'decor', tier: 3, n: 1 }, { item: 'honey', tier: 2, n: 2 }], line: 'Perfect!' },
     { id: 'flower69', land: 'flower', zone: 'greenhouse', at: [56, 69], look: ['🔨', '✨'], after: ['flower67'],
-      name: 'Build potting shelves', who: 'poppy', xp: 22, needs: [{ item: 'honey', tier: 4, n: 1 }, { item: 'flower', tier: 4, n: 1 }], line: 'So cozy!' },
+      name: 'Build potting shelves', who: 'poppy', xp: 22, needs: [{ item: 'honey', tier: 4, n: 1 }, { item: 'flower', tier: 5, n: 1 }], line: 'So cozy!' },
     { id: 'flower70', land: 'flower', zone: 'greenhouse', at: [28, 44], look: ['🔨', '✨'], after: ['flower68'],
       name: 'Set up a watering system', who: 'mayor', xp: 22, needs: [{ item: 'honey', tier: 5, n: 1 }], line: 'Great work!' },
     { id: 'flower71', land: 'flower', zone: 'greenhouse', at: [70, 89], look: ['🔨', '✨'], after: ['flower69'],
@@ -2586,11 +2621,11 @@ const TASKS = [
     { id: 'flower72', land: 'flower', zone: 'greenhouse', at: [42, 34], look: ['🔨', '✨'], after: ['flower70'],
       name: 'Hang a thermometer', who: 'poppy', xp: 23, needs: [{ item: 'honey', tier: 5, n: 1 }], line: 'Wonderful!' },
     { id: 'flower73', land: 'flower', zone: 'greenhouse', at: [70, 34], look: ['🔨', '✨'], after: ['flower71'],
-      name: 'Grow seedlings', who: 'mayor', xp: 24, needs: [{ item: 'flower', tier: 5, n: 1 }], line: 'Looks great!' },
+      name: 'Grow seedlings', who: 'mayor', xp: 24, needs: [{ item: 'flower', tier: 6, n: 1 }], line: 'Looks great!' },
     { id: 'flower74', land: 'flower', zone: 'greenhouse', at: [42, 59], look: ['🔨', '✨'], after: ['flower72'], reward: { chest: 'brown' },
       name: 'Make beeswax polish', who: 'ruby', xp: 25, needs: [{ item: 'decor', tier: 4, n: 1 }, { item: 'honey', tier: 3, n: 2 }, { stat: 'sold', n: 7 }], line: 'Hooray!' },
     { id: 'flower75', land: 'flower', zone: 'greenhouse', at: [84, 64], look: ['🔨', '✨'], after: ['flower73'],
-      name: 'Plant a lemon tree', who: 'poppy', xp: 25, needs: [{ item: 'honey', tier: 5, n: 1 }, { item: 'flower', tier: 5, n: 1 }], line: 'Beautiful!' },
+      name: 'Plant a lemon tree', who: 'poppy', xp: 25, needs: [{ item: 'honey', tier: 5, n: 1 }, { item: 'flower', tier: 6, n: 1 }], line: 'Beautiful!' },
     { id: 'flower76', land: 'flower', zone: 'greenhouse', at: [28, 24], look: ['🔨', '✨'], after: ['flower74'],
       name: 'Build hanging baskets', who: 'mayor', xp: 26, needs: [{ item: 'honey', tier: 6, n: 1 }], line: 'Thank you!' },
     { id: 'flower77', land: 'flower', zone: 'greenhouse', at: [14, 74], look: ['🔨', '✨'], after: ['flower75'],
@@ -2602,7 +2637,7 @@ const TASKS = [
     { id: 'flower80', land: 'flower', zone: 'greenhouse', at: [70, 74], look: ['🔨', '✨'], after: ['flower78'],
       name: 'Repaint the frame', who: 'ruby', xp: 28, needs: [{ item: 'decor', tier: 4, n: 1 }, { item: 'honey', tier: 3, n: 2 }], line: 'Great work!' },
     { id: 'flower81', land: 'flower', zone: 'greenhouse', at: [56, 39], look: ['🔨', '✨'], after: ['flower79'],
-      name: 'Build a seed library', who: 'poppy', xp: 29, needs: [{ item: 'honey', tier: 5, n: 1 }, { item: 'flower', tier: 5, n: 1 }], line: 'Just right!' },
+      name: 'Build a seed library', who: 'poppy', xp: 29, needs: [{ item: 'honey', tier: 5, n: 1 }, { item: 'flower', tier: 6, n: 1 }], line: 'Just right!' },
     { id: 'flower82', land: 'flower', zone: 'greenhouse', at: [56, 59], look: ['🔨', '✨'], after: ['flower80'],
       name: 'Grow a giant sunflower', who: 'mayor', xp: 29, needs: [{ item: 'honey', tier: 6, n: 1 }], line: 'Wonderful!' },
     { id: 'flower83', land: 'flower', zone: 'greenhouse', at: [70, 24], look: ['🔨', '✨'], after: ['flower81'], reward: { chest: 'blue' },
@@ -2614,31 +2649,97 @@ const TASKS = [
     { id: 'town2', land: 'town', after: ['town1'], house: 'carpenter', name: 'Rebuild Ellis\'s workshop', who: 'ruby', xp: 20, reward: { chest: 'brown' },
       needs: [{ item: 'tools', tier: 5, n: 1 }, { item: 'wood', tier: 4, n: 1 }], line: 'My workshop!' },
     { id: 'town3', land: 'town', after: ['town1'], house: 'ranch', name: 'Fix up Bram\'s ranch', who: 'hattie', xp: 25,
-      needs: [{ item: 'barn', tier: 5, n: 1 }, { item: 'farm', tier: 4, n: 2 }], line: 'Home sweet home!' },
+      needs: [{ item: 'barn', tier: 6, n: 1 }, { item: 'farm', tier: 6, n: 1 }], line: 'Home sweet home!' },
     { id: 'town4', land: 'town', after: ['town1'], house: 'fishshop', name: 'Reopen Mira\'s fish shop', who: 'finn', xp: 35, reward: { chest: 'blue' },
-      needs: [{ item: 'aqua', tier: 4, n: 1 }, { item: 'fert', tier: 4, n: 1 }], line: 'Fish for all!' },
+      needs: [{ item: 'aqua', tier: 5, n: 1 }, { item: 'fert', tier: 5, n: 1 }], line: 'Fish for all!' },
     { id: 'town5', land: 'town', after: ['town2'], house: 'flowershop', name: 'Reopen Mae\'s flower shop', who: 'poppy', xp: 45,
-      needs: [{ item: 'flower', tier: 4, n: 2 }], line: 'Flowers!' },
+      needs: [{ item: 'flower', tier: 6, n: 1 }], line: 'Flowers!' },
     // The Town Hall also waits for every clue of the mystery (see THE MYSTERY).
     { id: 'town6', land: 'town', after: ['town3', 'town4', 'town5', 'hen3', 'aqua3', 'big2', 'farm5', 'aqua8', 'fert10'], house: 'townhall', name: 'Restore the Town Hall', who: 'mayor', xp: 80, reward: { chest: 'blue' },
-      needs: [{ item: 'barn', tier: 6, n: 1 }, { item: 'hay', tier: 5, n: 1 }, { item: 'aqua', tier: 5, n: 1 }],
+      needs: [{ item: 'barn', tier: 7, n: 1 }, { item: 'hay', tier: 6, n: 1 }, { item: 'aqua', tier: 6, n: 1 }],
       line: 'You\'re a hero!' },
     // The finale: after the Town Hall and the festival garden.
     { id: 'town7', land: 'town', at: [50, 66], look: ['🪧', '🎉'], after: ['town6', 'flower5'], name: 'Throw the Sunnyvale festival', who: 'hattie', xp: 100, reward: { gems: 50 },
-      needs: [{ item: 'decor', tier: 6, n: 1 }, { item: 'farm', tier: 6, n: 1 }], line: 'Thank you!' },
+      needs: [{ item: 'decor', tier: 6, n: 1 }, { item: 'farm', tier: 7, n: 1 }], line: 'Thank you!' },
     // Next land, please: a quarter of the way through a land (share), someone there asks for a thing
     // that only grows on the next land, so you go and buy it (ASK_SCENES has what they say).
-    { id: 'ask_farm', land: 'barn', share: 0.25, name: 'Sprouts for the chicks', who: 'hattie', xp: 8, reward: { chest: 'brown' },
-      needs: [{ item: 'farm', tier: 2, n: 1 }], line: 'Yum, yum!' },
-    { id: 'ask_hay', land: 'farm', share: 0.25, name: 'A sheaf for the scarecrow', who: 'ruby', xp: 10, reward: { chest: 'brown' },
-      needs: [{ item: 'hay', tier: 2, n: 1 }], line: 'He stands tall!' },
+    { id: 'ask_farm', land: 'barn', share: 0.25, name: 'Berries for the chicks', who: 'hattie', xp: 8, reward: { chest: 'brown' },
+      needs: [{ item: 'farm', tier: 3, n: 1 }], line: 'Yum, yum!' },
+    { id: 'ask_hay', land: 'farm', share: 0.25, name: 'A hay bale for the scarecrow', who: 'ruby', xp: 10, reward: { chest: 'brown' },
+      needs: [{ item: 'hay', tier: 3, n: 1 }], line: 'He stands tall!' },
     { id: 'ask_fert', land: 'hay', share: 0.25, name: 'A bed for the hedgehog', who: 'poppy', xp: 12, reward: { chest: 'blue' },
-      needs: [{ item: 'fert', tier: 1, n: 1 }], line: 'So cozy!' },
-    { id: 'ask_aqua', land: 'fert', share: 0.25, name: 'Snails for the ducks', who: 'finn', xp: 14, reward: { chest: 'blue' },
-      needs: [{ item: 'aqua', tier: 1, n: 1 }], line: 'Quack quack!' },
-    { id: 'ask_flower', land: 'aqua', share: 0.25, name: 'Buds for the festival', who: 'mayor', xp: 16, reward: { chest: 'blue' },
-      needs: [{ item: 'flower', tier: 2, n: 1 }], line: 'Splendid!' },
+      needs: [{ item: 'fert', tier: 3, n: 1 }], line: 'So cozy!' },
+    { id: 'ask_aqua', land: 'fert', share: 0.25, name: 'A frog for the ducks', who: 'finn', xp: 14, reward: { chest: 'blue' },
+      needs: [{ item: 'aqua', tier: 3, n: 1 }], line: 'Quack quack!' },
+    { id: 'ask_flower', land: 'aqua', share: 0.25, name: 'Flowers for the festival', who: 'mayor', xp: 16, reward: { chest: 'blue' },
+      needs: [{ item: 'flower', tier: 3, n: 1 }], line: 'Splendid!' },
 ];
+
+// What the person who asks for a job's things gives you back for the fix ("Bring me a Chicken." and
+// then this), shown on the job's card. Jobs that need only tools, or a land, have none.
+const JOB_GIVES = {
+    barn2: "I'll lend you my weeding fork.", barn7: "I'll give you my pump brush.", barn11: "I'll give you my tulip bulbs.",
+    hen3: "I'll give you soft straw for it.", hen5: "I'll lend you my big bucket.", hen7: "I'll give you new feeder parts.",
+    hen8: "I'll give you a basket of eggs.", hen10: "I'll give you boards and nails.", big1: "I'll lend you my glue and clamps.",
+    big2: "I'll lend you my scroll box.", big4: "I'll lend you my sack cart.", big7: "I'll give you apples for the crates.",
+    big8: "I'll give you my best wool.", farm7: "I'll lend you my strong rope.", farm10: "I'll give you a painted sign!",
+    farm15: "I'll lend you my shovel.", farm17: "I'll give you plums to fill them.", farm18: "I'll give you the stand's key!",
+    farm24: "I'll lend you my bee box.", farm27: "I'll give you an apple tree to plant.", farm28: "I'll give you my picnic blanket!",
+    hay3: "I'll give you a roll of twine.", hay9: "I'll lend you my shears.", hay10: "I'll give you a bag of seeds.",
+    hay11: "I'll give you an old hat and coat.", hay12: "I'll lend you my ladder!", hay4: "I'll lend you my hay fork.",
+    hay15: "I'll give you a cart of gravel.", hay17: "I'll lend you my water pump.", hay19: "I'll give you a strong hook.",
+    hay5: "I'll give you new boards.", hay20: "I'll lend you my wheelbarrow.", hay23: "I'll give you a bucket of plaster.",
+    hay25: "I'll give you sailcloth and thread.", hay6: "I'll give you the windmill key!", fert2: "I'll lend you my leaf rake.",
+    fert9: "I'll give you a new wheel.", fert10: "I'll lend you my big rake.", fert13: "I'll give you a tray of flowers.",
+    fert3: "I'll give you planks and screws.", fert17: "I'll give you a pile of soil.", fert4: "I'll lend you my garden fork.",
+    fert19: "I'll give you a stack of pots.", fert20: "I'll give you my flower seeds.", fert24: "I'll give you mushroom spores.",
+    fert26: "I'll give you fern roots.", fert28: "I'll give you my best spores.", fert5: "I'll give you the fairy lights!",
+    aqua7: "I'll lend you my long net.", aqua11: "I'll lend you my pebble rake.", aqua3: "I'll give you a little frog house.",
+    aqua17: "I'll lend you my pond filter.", aqua18: "I'll give you lotus seeds.", aqua4: "I'll lend you my fish bucket.",
+    aqua20: "I'll give you a bag of koi food.", aqua5: "I'll lend you my oars.", flower10: "I'll lend you my spade.",
+    flower2: "I'll give you daisy seeds.", flower3: "I'll give you prize tulip bulbs!", flower11: "I'll lend you my watering can.",
+    flower17: "I'll give you rose cuttings.", flower19: "I'll lend you my long hose.", flower20: "I'll give you soft garden ties.",
+    flower21: "I'll give you a bag of petals.", flower26: "I'll give you new clay pots.", flower27: "I'll give you hanging baskets.",
+    flower28: "I'll give you lily and orchid bulbs.", flower5: "I'll give you my rarest seeds.", barn13: "I'll lend you my spinning wheel.",
+    barn15: "I'll give you a wreath ring.", barn19: "I'll lend you my knitting needles.", barn21: "I'll lend you my log rack.",
+    barn25: "I'll give you a bird feeder.", barn27: "I'll give you an old bench.", barn31: "I'll lend you my scrub brush.",
+    barn33: "I'll give you a sack of grain.", barn37: "I'll give you a sack of fine sand.", barn39: "I'll give you a smooth pole.",
+    barn43: "I'll give you a young bush.", barn45: "I'll give you a warm lamp.", barn49: "I'll give you labels and a pen.",
+    barn51: "I'll lend you my sack hooks.", barn55: "I'll give you a needle and thread.", barn57: "I'll give you my brass polish.",
+    barn61: "I'll give you a new latch.", barn63: "I'll give you three balls of twine.", farm30: "I'll lend you my ditch spade.",
+    farm32: "I'll give you straw and thread.", farm36: "I'll give you sunflower seeds.", farm38: "I'll give you two strong hinges.",
+    farm42: "I'll give you planks for the frame.", farm44: "I'll give you a rain gauge.", farm48: "I'll give you bales of straw.",
+    farm50: "I'll give you a new pipe.", farm54: "I'll give you jars and sugar.", farm56: "I'll lend you my little hoe.",
+    farm60: "I'll give you a bag of plant food.", farm62: "I'll give you seed potatoes.", farm66: "I'll give you a cart of mulch.",
+    farm68: "I'll lend you my apple ladder.", farm72: "I'll give you three bird boxes.", farm74: "I'll give you a new gate post.",
+    farm78: "I'll give you soft tree wraps.", farm80: "I'll lend you my wide rake.", hay29: "I'll give you flour and yeast.",
+    hay31: "I'll give you bale straps.", hay35: "I'll give you butter and oats.", hay37: "I'll give you hedge plants.",
+    hay41: "I'll lend you my soft brush.", hay43: "I'll give you fence panels.", hay47: "I'll lend you my pitchfork.",
+    hay49: "I'll give you saddle soap.", hay53: "I'll lend you my yard broom.", hay55: "I'll give you oats and honey.",
+    hay59: "I'll give you an oak tree to plant.", hay61: "I'll give you carrots for the cake.", hay65: "I'll give you a can of oil.",
+    hay67: "I'll give you empty flour sacks.", hay71: "I'll give you red paint.", hay73: "I'll lend you my sack trolley.",
+    hay77: "I'll give you a stack of bricks.", hay79: "I'll give you two flower baskets.", fert30: "I'll lend you my big sieve.",
+    fert32: "I'll lend you my little rake.", fert36: "I'll give you new wood handles.", fert38: "I'll give you a bag of bulbs.",
+    fert42: "I'll give you fern plants.", fert44: "I'll lend you my pot shelf.", fert48: "I'll give you two scrap bins.",
+    fert50: "I'll give you a tall pipe.", fert54: "I'll give you new hinges.", fert56: "I'll lend you my mixing tub.",
+    fert60: "I'll lend you my little can.", fert62: "I'll give you herb plants.", fert66: "I'll give you a tray of moss.",
+    fert68: "I'll give you shade flower seeds.", fert72: "I'll lend you my tall boots.", fert74: "I'll give you toadstool spores.",
+    fert78: "I'll give you bluebell bulbs.", fert80: "I'll give you a tiny painted door.", aqua30: "I'll give you jetty planks.",
+    aqua32: "I'll give you new stool legs.", aqua36: "I'll give you a patch kit.", aqua38: "I'll give you net string.",
+    aqua42: "I'll give you reed panels.", aqua44: "I'll give you a painted sign.", aqua48: "I'll give you lily pad roots.",
+    aqua50: "I'll give you new step boards.", aqua54: "I'll lend you my algae net.", aqua56: "I'll give you lantern paint.",
+    aqua60: "I'll give you a rope swing.", aqua62: "I'll give you flat stones.", aqua66: "I'll give you sandpaper.",
+    aqua68: "I'll give you sail rope.", aqua72: "I'll give you strong chains.", aqua74: "I'll give you cedar boards.",
+    aqua78: "I'll give you a tall mast.", aqua80: "I'll lend you my boat trailer.", flower31: "I'll lend you my hedge shears!",
+    flower33: "I'll give you lavender plants.", flower37: "I'll give you a lovely basket!", flower39: "I'll give you wildflower seeds.",
+    flower43: "I'll lend you the town pump!", flower45: "I'll give you arch poles.", flower49: "I'll give you garden string!",
+    flower51: "I'll lend you my petal basket.", flower55: "I'll give you colored tiles!", flower57: "I'll lend you my pruners.",
+    flower61: "I'll give you forget-me-not seeds!", flower63: "I'll give you blue paint.", flower67: "I'll give you a soft cloth!",
+    flower69: "I'll give you shelf boards.", flower73: "I'll give you seed trays!", flower75: "I'll give you a lemon tree to plant.",
+    flower79: "I'll give you wax and wicks!", flower81: "I'll give you seed jars.", town3: "I'll give you wood for the roof.",
+    town4: "I'll give you the shop key.", town5: "I'll give you paint for the sign.", town6: "I'll give you the Town Hall key!",
+    town7: "I'll give you flags and lanterns.",
+};
 
 // --- PLACES AND AREAS ---
 // Each land is a place you walk into, Merge Mansion style: a column of square
@@ -4900,7 +5001,7 @@ function fillPlace(id, twin) {
         const person = addPlacePerson(twin, id, at, npc.id, npc.name, () => openNpc(npc));
         person.dataset.npc = npc.id;
         const r = npc.request;
-        if (r) addTag(person, 'task-pin' + (canFulfill(npc) ? ' ready' : ''), `<span class="pin-item${canFulfill(npc) ? ' met' : ''}">${itemIcon(r.mode, r.tier)}</span>`);
+        if (r) addTag(person, 'task-pin' + (canFulfill(npc) ? ' ready' : ''), orderParts(npc).map(p => `<span class="pin-item${p.have ? ' met' : ''}">${itemIcon(r.mode, p.tier)}</span>`).join(''));
     });
 }
 
@@ -4917,7 +5018,8 @@ function placeGreeting(id) {
     }
     const here = npc => PLACE_SPOTS.town.homes[npc.home];
     const ready = npcs.find(n => canFulfill(n) && here(n));
-    if (ready) return { id: ready.id, who: ready.name, at: here(ready), line: `You have my ${itemName(ready.request.mode, ready.request.tier)}! Tap me, and I will take it.` };
+    if (ready) return { id: ready.id, who: ready.name, at: here(ready), line: reqTiers(ready.request).length > 1 ? 'You have all I asked for! Tap me, and I will take it.'
+        : `You have my ${itemName(ready.request.mode, reqTiers(ready.request)[0])}! Tap me, and I will take it.` };
     const jobs = landTasks('town'), done = jobs.filter(taskDone).length, mayor = npcs.find(n => n.id === 'mayor');
     return { id: 'mayor', who: mayor.name, at: here(mayor),
         line: (done < jobs.length ? `Welcome to ${TOWN_NAME}! We fixed ${done} of ${jobs.length} things.` : `${TOWN_NAME} looks brand new, thanks to you!`)
@@ -5243,6 +5345,25 @@ function tapFix(task) {
     openTaskCard(task);
 }
 
+// More than one of a thing: "Chickens", "Strawberries", "Goldfish".
+function plural(name) {
+    if (/(fish|Koi|Corn|Compost|Soil|Food|Hay|Mulch|Elixir|Tonic)$/.test(name)) return name;
+    if (/Calf$/.test(name)) return name.replace(/f$/, 'ves');
+    if (/[^aeiou]y$/.test(name)) return name.slice(0, -1) + 'ies';
+    if (/(s|x|ch|sh|o)$/.test(name)) return name + 'es';
+    return name + 's';
+}
+
+// What the person on a job asks for, and what they give you back for the fix: "Bring me a
+// Chicken. I'll lend you my weeding fork." (null: a job of tools, or of something done).
+function jobAsk(task) {
+    const give = JOB_GIVES[task.id];
+    const things = task.needs.filter(n => n.item && !TOOLS[n.item]);
+    if (!give || !things.length) return null;
+    const one = n => { const name = itemName(n.item, n.tier); return n.n > 1 ? `${n.n} ${itemIcon(n.item, n.tier)} <b>${plural(name)}</b>` : `${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${itemIcon(n.item, n.tier)} <b>${name}</b>`; };
+    return `Bring me ${things.length > 1 ? `these ${things.length} things` : one(things[0])}. ${give}`;
+}
+
 // A job's card, sliding up from the bottom like Merge Mansion's: the land's
 // progress to its reward, what it needs (✓ once made), what it pays, and
 // Fix it! once ready or Go to where it's made.
@@ -5258,6 +5379,7 @@ function openTaskCard(task) {
         return tile(`${icon}<small>${n.own ? AREAS[n.own].name : `${p.have}/${p.of}`}</small><i class="tile-info" data-need="${i}">i</i>`, p.have >= p.of);
     }).join('');
     const pays = tile(`${uiIcon('star', '⭐')}<small>×${task.xp}</small>`) + (task.reward ? tile(`<small>${rewardText(task.reward)}</small>`) : '');
+    const ask = jobAsk(task);
     const here = task.land === 'town' ? currentScene === (townOnMap() ? 'map' : 'town')
         : (currentScene === 'map' && task.zone && inWorld(ZONE[task.zone])) || (currentScene === 'fix' && fixLand === task.land);
     showDialog({
@@ -5265,7 +5387,8 @@ function openTaskCard(task) {
         art: npcPicture(npc),
         artRound: true,
         title: task.name,
-        body: `<div class="sheet-progress"><span class="quest-bar"><i style="width:${pct}%"></i></span><b>${pct}%</b>${uiIcon('reward', '🎁')}</div>
+        body: `${ask ? `<p class="job-ask"><b>${npc.name.split(' ')[0]}:</b> “${ask}”</p>` : ''}
+               <div class="sheet-progress"><span class="quest-bar"><i style="width:${pct}%"></i></span><b>${pct}%</b>${uiIcon('reward', '🎁')}</div>
                <div class="sheet-cols"><div><h4>Items needed</h4><div class="tiles needs">${needs}</div><p class="tile-hint">Tap one to see where it comes from</p></div>
                <div><h4>Rewards</h4><div class="tiles">${pays}</div></div></div>`,
         actions: [ready
@@ -5384,6 +5507,56 @@ function callToFix(task) {
     setTimeout(() => card.remove(), 8000);
 }
 
+// The person whose job it is comes and stands by her while she fixes it (on open ground at her
+// side), cheers when it's done, and goes. Returns their element (null: not on the map).
+function addHelper(task) {
+    const art = (ASSETS.characters || {})[task.who], ui = heroEl() && heroEl().parentElement, at = jobWorldXY(task);
+    if (!art || !ui || !at) return null;
+    const tall = PERSON_HEIGHT * (PERSON_SCALE[task.who] || 1), { x0, y0, w, h } = WORLD_BOX;
+    // Beside her on open ground: her side away from the job if there's room there, so they don't stand
+    // in front of it, else her other side.
+    const zone = ZONE[task.zone], job = plotJob(task), [bx, , bw] = plotBox(zone);
+    const away = bx + (job[1] / 100) * bw >= at[0] ? -1 : 1;
+    const spots = [away, -away].flatMap(side => [0.8, 1.1].map(k => {
+        const want = [at[0] + side * HERO_TALL * k, at[1]], got = standNear(...want, false, 120) || want;
+        // Not hidden behind her, nor far above or below her.
+        const apart = Math.abs(got[0] - at[0]) >= HERO_TALL * 0.55 && Math.abs(got[1] - at[1]) <= HERO_TALL * 0.9;
+        return { got, off: Math.hypot(got[0] - want[0], got[1] - want[1]) + (side === away ? 0 : 30) + (apart ? 0 : 1000) };
+    }));
+    const [x, y] = spots.sort((a, b) => a.off - b.off)[0].got;
+    const el = document.createElement('div');
+    el.className = 'fix-helper';
+    el.dataset.who = task.who;
+    el.style.cssText = `left:${((x - x0) / w) * 100}%;top:${((y - tall - y0) / h) * 100}%;height:${(tall / h) * 100}%`;
+    el.innerHTML = `<img src="${art}" alt="${personOf(task.who).name}" draggable="false">`;
+    el.at = [x, y];
+    el.tall = tall;
+    ui.appendChild(el);
+    return el;
+}
+
+// Where a fix on the map zooms in: the middle of the job, her (where she's going) and whoever stands by
+// her, scrolled to the middle of the screen, as close as they all fit (at most the usual 1.6, at least 1).
+function fixFrame(task, spot, helper) {
+    const ui = heroEl() && heroEl().parentElement, view = spot.closest('.world-view'), at = jobWorldXY(task);
+    if (!ui || !view || !at) return null;
+    const { x0, y0, w, h } = WORLD_BOX;
+    const bounds = () => {
+        const l = ui.getBoundingClientRect(), sx = l.width / w, sy = l.height / h, r = spot.getBoundingClientRect();
+        const figure = ([x, y], tall) => [l.left + (x - x0 - tall * 0.35) * sx, l.top + (y - y0 - tall) * sy, l.left + (x - x0 + tall * 0.35) * sx, l.top + (y - y0) * sy];
+        const all = [[r.left, r.top, r.right, r.bottom], figure(at, HERO_TALL)];
+        if (helper && helper.at) all.push(figure(helper.at, helper.tall));
+        return [0, 1, 2, 3].map(k => (k < 2 ? Math.min : Math.max)(...all.map(b => b[k])));
+    };
+    const v = view.getBoundingClientRect(), safe = [v.left + 16, v.top + 170, v.right - 16, v.bottom - 110]; // below the "Fixed!" banner
+    let b = bounds();
+    view.scrollLeft += (b[0] + b[2]) / 2 - (safe[0] + safe[2]) / 2;
+    view.scrollTop += (b[1] + b[3]) / 2 - (safe[1] + safe[3]) / 2;
+    b = bounds();
+    const x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2, hw = Math.max(1, (b[2] - b[0]) / 2), hh = Math.max(1, (b[3] - b[1]) / 2);
+    return { x, y, zoom: Math.max(1, Math.min(1.6, (x - safe[0]) / hw, (safe[2] - x) / hw, (y - safe[1]) / hh, (safe[3] - y) / hh)) };
+}
+
 // The fix itself, made a big deal: zoom in, hammer away, poof, the new look
 // pops in with sparkles (and the building steps up), then the thank-you.
 function fixJob(id) {
@@ -5393,6 +5566,7 @@ function fixJob(id) {
     const spot = scene.hidden ? null : scene.querySelector(`[data-job="${id}"]`);
     if (!spot) return completeTask(id);
     if (currentScene === 'map') heroToJob(task, () => heroPose('hammer', 1400), true);
+    const helper = currentScene === 'map' ? addHelper(task) : null;
     fixing = true;
     spot.classList.remove('spotlight');
     closeDialog();
@@ -5400,8 +5574,10 @@ function fixJob(id) {
     tutorialEl.hidden = true;
     document.body.classList.add('busy');
     spot.scrollIntoView({ block: 'center' });
-    const box = scene.getBoundingClientRect(), r = spot.getBoundingClientRect();
-    scene.style.transformOrigin = `${((r.left + r.width / 2 - box.left) / box.width) * 100}% ${((r.top + r.height / 2 - box.top) / box.height) * 100}%`;
+    const r = spot.getBoundingClientRect(), frame = (currentScene === 'map' && fixFrame(task, spot, helper)) || { x: r.left + r.width / 2, y: r.top + r.height / 2, zoom: 1.6 };
+    const box = scene.getBoundingClientRect();
+    scene.style.transformOrigin = `${((frame.x - box.left) / box.width) * 100}% ${((frame.y - box.top) / box.height) * 100}%`;
+    scene.style.setProperty('--fix-scale', frame.zoom);
     scene.classList.add('fix-zoom');
     spot.classList.add('hammering');
     spot.querySelectorAll('.task-pin, .restore-tag').forEach(el => el.remove());
@@ -5422,6 +5598,7 @@ function fixJob(id) {
         spot.classList.remove('hammering', 'open', 'ready');
         spot.classList.add('fixed', 'just-fixed');
         cheerHero();
+        if (helper) helper.classList.add('cheer');
         sfx('sparkle');
         buzz(30);
         spot.querySelectorAll('.task-pin, .fix-hammer').forEach(el => el.remove());
@@ -5464,17 +5641,19 @@ function fixJob(id) {
             place.parentElement.classList.add('level-up');
         }
         const banner = document.createElement('div');
-        banner.className = 'fix-banner';
+        banner.className = currentScene === 'map' ? 'fix-banner high' : 'fix-banner';
         const where = task.zone ? ZONE[task.zone].name : landName(task.land);
         banner.textContent = done === jobs.length ? `🎉 ${where} restored!` : `✨ Fixed! ${done}/${jobs.length}`;
         stageEl.appendChild(banner);
         setTimeout(() => banner.remove(), 1800);
     }, 1300);
     setTimeout(() => scene.classList.remove('fix-zoom'), 2200);
+    if (helper) setTimeout(() => { helper.classList.add('leaving'); setTimeout(() => helper.remove(), 450); }, 2500);
     setTimeout(() => {
         fixing = false;
         document.body.classList.remove('busy');
         scene.style.transformOrigin = '';
+        scene.style.removeProperty('--fix-scale');
         completeTask(id, true);
     }, 2700);
 }
@@ -6807,11 +6986,11 @@ const announcedTasks = new Set();
 // What someone says when they ask for a thing from the next land (its job just opened): from
 // the next land's board, to buy in the Market (or to grow there, if it's yours already).
 const ASK_SCENES = {
-    ask_farm: ['hattie', 'Partner! My chicks are hungry for fresh sprouts.', 'Sprouts grow on the Crop Field.'],
-    ask_hay: ['ruby', 'Boss, my scarecrow needs a wheat sheaf to stand tall.', 'Wheat grows on the Hay Field.'],
-    ask_fert: ['poppy', 'My hedgehog needs a soft leaf pile for a bed!', 'Leaves pile up at the Compost Yard.'],
-    ask_aqua: ['finn', 'Ahoy, friend! My ducks miss their pond snails.', 'Snails live at the Fish Pond.'],
-    ask_flower: ['mayor', 'The festival needs flowers! Splendid, splendid flowers!', 'Buds grow in the Flower Garden.'],
+    ask_farm: ['hattie', 'Partner! My chicks are hungry for sweet strawberries.', 'Strawberries grow on the Crop Field.'],
+    ask_hay: ['ruby', 'Boss, my scarecrow needs a hay bale to stand tall.', 'Hay grows on the Hay Field.'],
+    ask_fert: ['poppy', 'My hedgehog needs soft compost for a bed!', 'Compost is made at the Compost Yard.'],
+    ask_aqua: ['finn', 'Ahoy, friend! My ducks miss their frog friend.', 'Frogs live at the Fish Pond.'],
+    ask_flower: ['mayor', 'The festival needs flowers! Splendid, splendid daisies!', 'Daisies grow in the Flower Garden.'],
 };
 
 function askScene(task) {
@@ -6928,9 +7107,10 @@ function completeTask(id, quiet = false) {
         artRound: !npcBust(npc),
         title: `✅ ${task.name}`,
         body: `<p>“${task.line}”</p><p class="hint">— ${npc.name}</p>
-               <p><b>+⭐${task.xp}</b>${task.reward ? ` · ${rewardText(task.reward)}` : ''}</p>
-               ${restored ? `<p class="restored-note">✨ ${landName(task.land)} restored! ${rewardText(LAND_REWARD)}</p>` : ''}
-               ${zoneFinished ? `<p class="restored-note">✨ ${zone.name} restored! ${rewardText(ZONE_REWARD)}</p>
+               ${restored ? `<p class="restored-note">✨ ${landName(task.land)} restored!</p>` : ''}
+               ${zoneFinished ? `<p class="restored-note">✨ ${zone.name} restored!</p>`: ''}
+               ${rewardUses({ xp: task.xp }, task.reward, restored && LAND_REWARD, zoneFinished && ZONE_REWARD)}
+               ${zoneFinished ? `
                    ${nextZone ? `<p class="hint">Next: ${nextZone.name}${quests.level < nextZone.level ? ` (level ${nextZone.level})` : ''}</p>` : ''}` : ''}`,
         // A video doubles what the job paid (its ⭐ and its reward).
         actions: [adsLeft() > 0 && tutorial.done ? { label: `${uiIcon('ad', '📺')} Double it!`, onClick: () => showRewardedAd(() => {
@@ -7737,6 +7917,7 @@ function buyDeed(id) {
     Track.event(`land_buy_${id}`, { level: quests.level });
     if (grids[id].filter(Boolean).length <= 1) grids[id] = clutterBoard(id);
     ensureToolboxes();
+    askWaiting();
     updateUI();
     toast(`The ${area.name} is yours! Find it on the map.`, 'good');
     confetti(60);
@@ -7761,38 +7942,73 @@ const npcs = [
       home: 'flowershop', building: { x: 63, y: 58, w: 36 }, spot: { x: 72, y: 79, w: 17 } },
 ];
 
-// Orders grow with you: the smallest ask goes up a tier every two levels, and
-// most asks lean towards the biggest you can make (each tier pays double).
-function orderTier() {
-    const low = Math.min(maxTier, 1 + Math.floor((quests.level - 1) / 2));
-    return Math.min(maxTier, low + Math.floor(Math.random() ** 0.7 * (maxTier - low + 1)));
+// Orders grow with you. Up to level 3 someone wants one thing; from level 4 up to two
+// things, from level 8 up to three, all different. And different people want different things:
+// nobody asks for what someone else on that board already wants while there's something else to
+// ask for, and only one person at a time (on any board) asks for the biggest thing you can make.
+const ORDER_SIZES = [[1, 1], [4, 2], [8, 3]]; // [from level, most things in one order]
+
+function orderSize() {
+    const most = ORDER_SIZES.filter(([level]) => quests.level >= level).pop()[1];
+    const r = Math.random();
+    return most === 1 ? 1 : most === 2 ? (r < 0.35 ? 1 : 2) : (r < 0.2 ? 1 : r < 0.6 ? 2 : 3);
 }
 
+// The sizes an order can ask for: from a floor that rises a tier every two levels (but stays three
+// below the biggest, so there's a spread) up to the biggest you can make.
+function orderRange() {
+    const lo = Math.max(1, Math.min(1 + Math.floor((quests.level - 1) / 2), maxTier - 3));
+    return [lo, maxTier];
+}
+
+// The tiers an order wants, biggest first (saves from before multi-item orders have one `tier`).
+function reqTiers(r) {
+    return r ? r.tiers || [r.tier] : [];
+}
+
+// Someone whose own land isn't bought yet asks on another board, but only for what nobody there
+// wants yet; when there's nothing like that, they wait (no order) until there is.
 function generateRequestFor(npc) {
     let availableModes = npc.pref.filter(m => unlocks[m]);
-    if (availableModes.length === 0) {
+    const borrowed = availableModes.length === 0;
+    if (borrowed) {
         availableModes = Object.keys(unlocks).filter(k => unlocks[k]);
     }
     const mode = availableModes[Math.floor(Math.random() * availableModes.length)];
-    const targetTier = orderTier();
-
+    const [lo, hi] = orderRange();
+    // What the others want on this board, and whether one of them (on any board) wants the biggest.
+    const others = npcs.filter(n => n !== npc && n.request);
+    const taken = new Set(others.filter(n => n.request.mode === mode).flatMap(n => reqTiers(n.request)));
+    const topTaken = others.some(n => reqTiers(n.request).includes(hi));
+    const allowed = [];
+    for (let t = lo; t <= hi; t++) if (!(t === hi && topTaken)) allowed.push(t);
+    const fresh = allowed.filter(t => !taken.has(t)), repeats = allowed.filter(t => taken.has(t));
+    if (borrowed && !fresh.length) { npc.request = null; return; }
+    const draw = list => list.splice(Math.floor(Math.random() * list.length), 1)[0];
+    const tiers = [];
+    for (let k = orderSize(); k > 0 && (fresh.length || (repeats.length && !borrowed)); k--) tiers.push(draw(fresh.length ? fresh : repeats));
+    tiers.sort((a, b) => b - a);
+    const worth = tiers.reduce((sum, t) => sum + AREAS[mode].pay * tierValue(t), 0);
     npc.request = {
         mode: mode,
-        tier: targetTier,
-        rewardMoney: Math.round(AREAS[mode].pay * 2 ** targetTier * (0.85 + Math.random() * 0.3)),
-        rewardXp: orderXp(targetTier),
+        tiers: tiers,
+        rewardMoney: Math.round(worth * (0.85 + Math.random() * 0.3)),
+        rewardXp: tiers.reduce((sum, t) => sum + orderXp(t), 0),
         rewardProducer: Math.random() < PRODUCER_REWARD_CHANCE,
     };
 }
 
+// Anyone without an order may ask for something now (after a delivery, or a new land).
+function askWaiting() {
+    npcs.forEach(n => { if (!n.request) generateRequestFor(n); });
+}
+
 function initTown(newGame = false) {
-    npcs.forEach(npc => generateRequestFor(npc));
+    npcs.forEach(npc => { npc.request = null; });
     // A new game's first order is an easy one with a producer part in it: Bram
-    // wants an Egg, which the tutorial walks you through.
-    if (newGame) {
-        const hattie = npcs.find(npc => npc.id === 'hattie');
-        Object.assign(hattie.request, { mode: 'barn', tier: 2, rewardMoney: 35, rewardXp: orderXp(2), rewardProducer: true });
-    }
+    // wants a Chick, which the tutorial walks you through.
+    if (newGame) npcs.find(npc => npc.id === 'hattie').request = { mode: 'barn', tiers: [2], rewardMoney: 35, rewardXp: orderXp(2), rewardProducer: true };
+    npcs.forEach(npc => { if (!npc.request) generateRequestFor(npc); });
 }
 
 // Items that can be dragged, merged and handed in (not crates, Double Bubbles
@@ -7805,8 +8021,26 @@ function findItem(mode, tier) {
     return grids[mode].findIndex(item => isFree(item) && !item.type && !item.chain && item.tier === tier);
 }
 
+// Each thing an order wants, and whether it's on its board now.
+function orderParts(npc) {
+    const r = npc.request;
+    return reqTiers(r).map(tier => ({ tier, have: findItem(r.mode, tier) !== -1 }));
+}
+
 function canFulfill(npc) {
-    return !!npc.request && findItem(npc.request.mode, npc.request.tier) !== -1;
+    return !!npc.request && orderParts(npc).every(p => p.have);
+}
+
+// What an order wants, in words: "a Chick", "a Chick and an Egg", "a Pig, a Chick and an Egg"
+// (rich: each with its picture, the name in bold).
+function orderWords(r, rich = false) {
+    const names = reqTiers(r).map(t => { const name = itemName(r.mode, t); return `${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${rich ? `${itemIcon(r.mode, t)} <b>${name}</b>` : name}`; });
+    return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+}
+
+// What an order wants, as pictures.
+function orderIcons(r) {
+    return reqTiers(r).map(t => itemIcon(r.mode, t)).join('');
 }
 
 // The portrait if there is one, otherwise the full-body drawing (framed the same way).
@@ -7842,7 +8076,7 @@ function addTownLabels(scene) {
         const card = document.createElement('button');
         card.className = 'spot order-tile' + (r && canFulfill(npc) ? ' ready' : '');
         card.dataset.id = npc.id;
-        card.innerHTML = `<span class="order-want">${r ? itemIcon(r.mode, r.tier) : '💤'}</span>
+        card.innerHTML = `<span class="order-want">${r ? orderIcons(r) : '💤'}</span>
                           <img class="order-face" src="${npcPicture(npc)}" alt="">
                           <span class="order-name">${npc.name.split(' ')[0]}</span>`;
         if (r && r.rewardProducer) addTag(card, 'order-gift', '🎁');
@@ -7882,7 +8116,7 @@ function renderTown() {
         const person = makeSpot({ ...npc.spot, sprite: npcPicture(npc), label: npc.name, onClick: talk });
         person.classList.add('portrait-spot');
         if (npc.request) {
-            const bubble = addTag(person, 'bubble', itemIcon(npc.request.mode, npc.request.tier));
+            const bubble = addTag(person, 'bubble', orderIcons(npc.request));
             if (canFulfill(npc)) bubble.classList.add('ready');
             if (npc.request.rewardProducer) addTag(bubble, 'gift', '🎁');
         }
@@ -7892,15 +8126,15 @@ function renderTown() {
     scene.append(boardFab(lastBoard), tasksFab());
 }
 
-// How each townsperson asks for something (`it`: the item's picture and name).
+// How each townsperson asks for something (`it`: what they want, with "a").
 function npcAsk(npc, it) {
     switch (npc.id) {
-        case 'mayor': return `My dear farmer! Might you bring me a ${it}? Splendid!`;
-        case 'ruby': return `Need a ${it} for my next build. Can you make one, boss?`;
-        case 'hattie': return `Howdy, partner! My critters want a ${it}. Bring one by?`;
-        case 'finn': return `Ahoy! I'm after a ${it}. Can you reel one in for me?`;
-        case 'poppy': return `Oh! A ${it} would make my whole day bloom. Bring one?`;
-        default: return `Could you bring me a ${it}?`;
+        case 'mayor': return `My dear farmer! Might you bring me ${it}? Splendid!`;
+        case 'ruby': return `I need ${it} for my next build. Can you help, boss?`;
+        case 'hattie': return `Howdy, partner! My critters want ${it}. Can you help?`;
+        case 'finn': return `Ahoy! I'm after ${it}. Can you get that for me?`;
+        case 'poppy': return `Oh! Bring me ${it}, and my whole day will bloom!`;
+        default: return `Could you bring me ${it}?`;
     }
 }
 
@@ -7911,13 +8145,16 @@ function openNpc(npc) {
     const level = Math.floor(npc.deliveries / 5) + 1;
     const area = AREAS[r.mode];
     const ready = canFulfill(npc);
+    const parts = orderParts(npc), have = parts.filter(p => p.have).length;
+    const hint = ready ? (parts.length > 1 ? 'You have them all on your board!' : 'You have one ready on your board!')
+        : parts.length > 1 ? `You have ${have} of ${parts.length}. Merge the rest on the ${area.name} board.` : `Merge one on the ${area.name} board first.`;
     showDialog({
         art: npcBust(npc) || npcPicture(npc),
         artRound: !npcBust(npc),
         title: `${npc.name} · Lv.${level}`,
-        body: `<p>“${npcAsk(npc, `${itemIcon(r.mode, r.tier)} <b>${itemName(r.mode, r.tier)}</b>`)}”</p>
-               <p><b>Reward:</b> 💵 ${r.rewardMoney} · ⭐ ${r.rewardXp} XP${r.rewardProducer ? ` · 🎁 ${itemLabel(r.mode, { type: 'shop', level: 1 })}` : ''}</p>
-               <p class="hint">${ready ? 'You have one ready on your board!' : `Merge one on the ${area.name} board first.`}</p>`,
+        body: `<p>“${npcAsk(npc, orderWords(r, true))}”</p>
+               ${rewardUses({ money: r.rewardMoney, xp: r.rewardXp }, r.rewardProducer && { part: 1, mode: r.mode })}
+               <p class="hint">${hint}</p>`,
         actions: ready
             ? [{ label: 'Deliver', primary: true, onClick: () => deliver(npc) }, { label: 'Later' }]
             : [{ label: `Go to ${area.name}`, primary: true, onClick: () => goTo(r.mode) }, { label: 'Later' }],
@@ -7926,14 +8163,14 @@ function openNpc(npc) {
 
 function deliver(npc) {
     const r = npc.request;
-    const itemIndex = findItem(r.mode, r.tier);
-    if (itemIndex === -1) {
-        toast(`You don't have a ${itemName(r.mode, r.tier)} on your ${AREAS[r.mode].name} board.`);
+    const missing = orderParts(npc).filter(p => !p.have);
+    if (missing.length) {
+        toast(`You don't have ${orderWords({ mode: r.mode, tiers: missing.map(p => p.tier) })} on your ${AREAS[r.mode].name} board.`);
         return;
     }
     const card = document.querySelector(`.scene:not([hidden]) .order-card[data-npc="${npc.id}"]`);
     const from = card ? card.getBoundingClientRect() : null;
-    grids[r.mode][itemIndex] = null;
+    reqTiers(r).forEach(tier => { grids[r.mode][findItem(r.mode, tier)] = null; });
     lastSale = null;
     res.money += r.rewardMoney;
     npc.deliveries++;
@@ -7952,6 +8189,7 @@ function deliver(npc) {
     }
 
     generateRequestFor(npc);
+    askWaiting();
     checkTasks();
     goTo(currentScene); // the town, or the board you delivered from
     cheerPerson(npc.id);
@@ -9332,11 +9570,11 @@ function takeDeal(id) {
     goTo(currentScene);
 }
 
-// The Growth Guide for each tier (💵): a real goal from the first one, then
-// steeper and steeper. Jobs need tier 4 around level 3, tiers 5-6 around level
-// 6 and tiers 7-9 around levels 7-8; each costs about as much as the land deed
-// of its time, or more. Tiers 10 and 11 are for the keenest (and gem buyers).
-const GUIDE_COSTS = { 4: 800, 5: 2500, 6: 6000, 7: 15000, 8: 35000, 9: 80000, 10: 250000, 11: 800000 };
+// The Growth Guide for each tier (💵). Tiers 4 and 5 are cheap, a few orders' pay, so everyone
+// gets there soon. From tier 6 each one is a big goal, far dearer than the one before: about 25
+// orders of the biggest thing you can make then (tier 6), rising to 140 (tier 11). Big things pay
+// more too (tierValue), but these rise faster. Tiers 10 and 11 are for the keenest (and gem buyers).
+const GUIDE_COSTS = { 4: 300, 5: 800, 6: 15000, 7: 55000, 8: 175000, 9: 600000, 10: 2000000, 11: 8000000 };
 
 function guideCost(next = maxTier + 1) {
     return GUIDE_COSTS[next] || GUIDE_COSTS[11];
@@ -9433,6 +9671,7 @@ function withCommas(n) {
 
 // 12,450 -> "12.4k" so the top bar fits on small phones.
 function shortNumber(n) {
+    if (n >= 1000000) return (Math.floor(n / 100000) / 10) + 'M';
     if (n >= 100000) return Math.floor(n / 1000) + 'k';
     if (n >= 10000) return (Math.floor(n / 100) / 10) + 'k';
     return withCommas(n);
@@ -9651,13 +9890,18 @@ function renderOrders(mode, el) {
     npcs.filter(n => n.request && n.request.mode === mode).forEach(npc => {
         const r = npc.request;
         const ready = canFulfill(npc);
+        const parts = orderParts(npc);
         const card = document.createElement('button');
-        card.className = 'order-card' + (ready ? ' ready' : '');
+        card.className = 'order-card' + (ready ? ' ready' : '') + (parts.length > 1 ? ' multi npc-multi' : '');
         card.dataset.npc = npc.id;
+        // One thing: their face and the thing. More: their face, then each thing (a tick once you have it).
+        const wants = parts.length > 1
+            ? parts.map(p => `<span class="want${p.have ? ' met' : ''}">${itemIcon(mode, p.tier)}${p.have ? '<b class="need-count">✓</b>' : ''}</span>`).join('')
+            : `<span class="want">${itemIcon(mode, parts[0].tier)}</span>`;
         card.innerHTML = iconize(`
-            <span class="order-who"><img class="face" src="${npcPicture(npc)}" alt="${npc.name}"><span class="want">${itemIcon(mode, r.tier)}</span></span>
+            <span class="order-who"><img class="face" src="${npcPicture(npc)}" alt="${npc.name}">${wants}</span>
             <span class="order-pay">💵${r.rewardMoney} ⭐${r.rewardXp}${r.rewardProducer ? ' 🎁' : ''}</span>
-            ${ready ? '<span class="order-go">Deliver</span>' : `<span class="order-need">${itemName(mode, r.tier)}</span>`}`);
+            ${ready ? '<span class="order-go">Deliver</span>' : `<span class="order-need">${parts.length > 1 ? `${parts.filter(p => p.have).length}/${parts.length} ready` : itemName(mode, parts[0].tier)}</span>`}`);
         card.addEventListener('click', () => (ready ? deliver(npc) : openNpc(npc)));
         cards.push({ card, ready });
     });
@@ -11496,7 +11740,7 @@ function renderGrid(mode, poppedIndices = []) {
     // merge draws only the squares it changed (a slow phone feels the difference).
     const old = gridEl.children.length === NUM_CELLS ? [...gridEl.children] : null;
     if (!old) gridEl.innerHTML = '';
-    const wanted = new Set(npcs.filter(n => n.request && n.request.mode === mode).map(n => `${mode}:${n.request.tier}`).concat(taskWanted()));
+    const wanted = new Set(npcs.filter(n => n.request && n.request.mode === mode).flatMap(n => reqTiers(n.request).map(t => `${mode}:${t}`)).concat(taskWanted()));
 
     for (let i = 0; i < NUM_CELLS; i++) {
         const cell = document.createElement('div');
@@ -11950,9 +12194,15 @@ function applySave(save) {
         if (npc) Object.assign(npc, saved);
         // Orders paid ❤️ hearts before version 3; now they pay XP.
         if (npc && npc.request && npc.request.rewardXp === undefined) npc.request.rewardXp = orderXp(npc.request.tier);
+        // Orders wanted one thing before multi-item orders: the same thing, as a list of one.
+        if (npc && npc.request && !Array.isArray(npc.request.tiers)) {
+            if (Number.isFinite(npc.request.tier)) npc.request.tiers = [npc.request.tier];
+            else npc.request = null;
+            if (npc.request) delete npc.request.tier;
+        }
     });
-    // Anyone left without an order (renamed since the save, say) gets a new one.
-    npcs.forEach(n => { if (!n.request) generateRequestFor(n); });
+    // Anyone left without an order (renamed since the save, or waiting) may get a new one.
+    askWaiting();
     if (save.story) Object.assign(story, save.story);
     else {
         // Saves from before the story skip the intro and see their current day once.
