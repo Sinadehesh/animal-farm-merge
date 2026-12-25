@@ -1,0 +1,87 @@
+name: Publish Bloom Web
+
+# Exports Orchard/ (Merge Keeper Bloom, Godot 4.8) as a single-threaded Web
+# build and publishes it to gh-pages under /bloom/ without replacing the root
+# 2D web game. Live URL: https://<owner>.github.io/<repo>/bloom/
+
+on:
+  push:
+    branches: [bloom/godot-rebuild]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-bloom-web
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.8-stable
+  GODOT_TEMPLATE_DIR: 4.8.stable
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot 4.8 and Web export templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/bin/godot
+            ~/.local/share/godot/export_templates/4.8.stable
+          key: godot-web-${{ env.GODOT_VERSION }}-v1
+
+      - name: Install Godot 4.8 and Web export templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.local/bin ~/.local/share/godot/export_templates/"${GODOT_TEMPLATE_DIR}" /tmp/godot-dl
+          curl -fsSL -o /tmp/godot-dl/godot.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q /tmp/godot-dl/godot.zip -d /tmp/godot-dl/bin
+          mv /tmp/godot-dl/bin/Godot_v"${GODOT_VERSION}"_linux.x86_64 ~/.local/bin/godot
+          chmod +x ~/.local/bin/godot
+
+          curl -fsSL -o /tmp/godot-dl/templates.tpz \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -q -j /tmp/godot-dl/templates.tpz 'templates/web_*' 'templates/version.txt' \
+            -d ~/.local/share/godot/export_templates/"${GODOT_TEMPLATE_DIR}"
+          rm -rf /tmp/godot-dl
+          ls -lh ~/.local/bin/godot ~/.local/share/godot/export_templates/"${GODOT_TEMPLATE_DIR}"
+
+      - name: Import and export Web build
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          godot --version
+          godot --headless --path Orchard --import
+          mkdir -p bin/web
+          godot --headless --path Orchard --export-release "Web" ../bin/web/index.html
+          ls -lh bin/web
+          test -s bin/web/index.html
+          test -s bin/web/index.js
+          test -s bin/web/index.wasm
+          test -s bin/web/index.pck
+
+      - name: Publish to gh-pages under /bloom/
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git fetch origin gh-pages
+          git worktree add ../gh-pages-site origin/gh-pages
+          rm -rf ../gh-pages-site/bloom
+          mkdir -p ../gh-pages-site/bloom
+          cp -r bin/web/. ../gh-pages-site/bloom/
+          touch ../gh-pages-site/.nojekyll
+          cd ../gh-pages-site
+          git add -A bloom .nojekyll
+          if git diff --cached --quiet; then
+            echo "No changes to publish."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "Publish Merge Keeper Bloom web build from ${GITHUB_SHA}"
+          git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:gh-pages
