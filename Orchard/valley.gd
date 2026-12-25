@@ -54,6 +54,7 @@ var screen_prev=Vector2.ZERO
 var rotated=false
 var cam_yaw=0.
 var cam_pitch=.573
+var shake=0.0
 
 func floor_point(p):
     return Vector3((p.x-640.)/80.,0,(p.y-500.)/80.)
@@ -202,6 +203,7 @@ func populate(model,visit=""):
         get_parent().add_child(sound_floor)
         sound_floor.setup(self)
     clara.footfall.connect(sound_floor.contact)
+    clara.footfall.connect(step_puff)
     clara.walk_speed=181
     clara.reached.connect(arrive)
     var cast=["hattie","ruby"]
@@ -366,8 +368,13 @@ func frame_camera(dt,instant=false):
         pivot+=Vector3(cos(cam_yaw),0,-sin(cam_yaw))*3.34
     aim=aim.lerp(pivot,ratio)
     cam.size=lerpf(cam.size,span,ratio)
-    cam.position=aim+Vector3(sin(cam_yaw)*cos(cam_pitch),sin(cam_pitch),cos(cam_yaw)*cos(cam_pitch))*19.
-    cam.look_at(aim)
+    var jitter=Vector3.ZERO
+    if shake>.002 and not m.s.calm:
+        jitter=Vector3(randf_range(-1.,1.),randf_range(-.7,.7),0.)*shake
+        shake=move_toward(shake,0.,dt*1.35)
+    else:shake=0.
+    cam.position=aim+jitter+Vector3(sin(cam_yaw)*cos(cam_pitch),sin(cam_pitch),cos(cam_yaw)*cos(cam_pitch))*19.
+    cam.look_at(aim+jitter*.4)
     if job_pin and job_pin.get_child_count() and m.s.focus:
         var p=screen(spot(m.s.focus),.52)
         var button=job_pin.get_child(0)
@@ -461,14 +468,20 @@ func arrive():
             for i in 3:
                 await get_tree().create_timer(.154).timeout
                 get_parent().sound("knock")
+                kick_shake(.11)
+                step_puff(i%2==0,spot(id))
                 await get_tree().create_timer(.128).timeout
         else:
             get_parent().sound("whoosh" if kind!="wave" else "sparkle")
             await get_tree().create_timer(.93).timeout
     clara.stop()
+    var prev_money=m.s.money
+    var prev_xp=m.db.jobs[id].xp
     if m.finish(id):
         props(id)
         burst(spot(id))
+        kick_shake(.18)
+        float_reward(spot(id),"+%d XP  +%d coins"%[prev_xp,m.s.money-prev_money])
         neighborhood.celebrate(id)
         if not m.s.calm:
             if neighborhood.place[0]==id or not last_mask.has(0):clara.act("jump",.69)
@@ -478,26 +491,110 @@ func arrive():
     busy=false
     get_parent().finish_repair()
 
+func kick_shake(power):
+    if not m.s.calm:shake=maxf(shake,power)
+
+func step_puff(_left,at_pos=Vector2.INF):
+    if not m or m.s.calm or DisplayServer.get_name()=="headless" or not island:return
+    var pt=clara.position+clara.aside if at_pos==Vector2.INF else at_pos
+    var pos=screen(pt,.04)
+    var puff=CPUParticles2D.new()
+    add_child(puff)
+    puff.position=pos
+    puff.amount=4
+    puff.emitting=false
+    puff.one_shot=true
+    puff.lifetime=.38
+    puff.explosiveness=.92
+    puff.spread=72.
+    puff.direction=Vector2.UP
+    puff.initial_velocity_min=18.
+    puff.initial_velocity_max=48.
+    puff.gravity=Vector2(0,95.) if rain else Vector2(0,-14.)
+    puff.scale_amount_min=3.0
+    puff.scale_amount_max=5.5
+    puff.color=Color(.76,.93,1.,.55) if rain else Color(.95,.87,.72,.45)
+    puff.finished.connect(puff.queue_free)
+    puff.emitting=true
+
+func float_reward(p,words):
+    if m.s.calm or DisplayServer.get_name()=="headless":return
+    var top=get_parent().top_layer
+    if not is_instance_valid(top):return
+    var scr=screen(p,.95)
+    var lbl=Label.new()
+    lbl.text=words
+    lbl.position=Vector2(clampf(scr.x-150.,24.,950.),clampf(scr.y-42.,96.,640.))
+    lbl.size=Vector2(300,38)
+    lbl.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+    lbl.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    lbl.add_theme_font_override("font",get_parent().bold)
+    lbl.add_theme_font_size_override("font_size",22)
+    lbl.add_theme_color_override("font_color",Color("fff3a8"))
+    lbl.add_theme_constant_override("outline_size",6)
+    lbl.add_theme_color_override("font_outline_color",Color("563120"))
+    top.add_child(lbl)
+    var tw=lbl.create_tween().set_parallel()
+    tw.tween_property(lbl,"position:y",lbl.position.y-64.,1.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+    tw.tween_property(lbl,"modulate:a",0.,1.15).set_delay(.38)
+    tw.chain().tween_callback(lbl.queue_free)
+
 func burst(p):
     if m.s.calm:return
+    var scr=screen(p,.55)
     var stars=CPUParticles2D.new()
     add_child(stars)
-    stars.position=screen(p,.55)
+    stars.position=scr
     stars.texture=load("res://"+art.ui.star)
-    stars.amount=15
+    stars.amount=20
     stars.emitting=false
     stars.one_shot=true
-    stars.lifetime=.96
+    stars.lifetime=1.05
     stars.explosiveness=.94
-    stars.spread=68
+    stars.spread=84
     stars.direction=Vector2.UP
-    stars.initial_velocity_min=90
-    stars.initial_velocity_max=220
-    stars.gravity=Vector2(0,320)
-    stars.scale_amount_min=.03
-    stars.scale_amount_max=.07
+    stars.initial_velocity_min=105
+    stars.initial_velocity_max=255
+    stars.gravity=Vector2(0,330)
+    stars.scale_amount_min=.035
+    stars.scale_amount_max=.08
     stars.finished.connect(stars.queue_free)
     stars.emitting=true
+    var confetti=CPUParticles2D.new()
+    add_child(confetti)
+    confetti.position=scr
+    confetti.amount=24
+    confetti.emitting=false
+    confetti.one_shot=true
+    confetti.lifetime=1.15
+    confetti.explosiveness=.90
+    confetti.spread=135
+    confetti.direction=Vector2.UP
+    confetti.initial_velocity_min=80
+    confetti.initial_velocity_max=215
+    confetti.gravity=Vector2(0,260)
+    confetti.angular_velocity_min=-360.
+    confetti.angular_velocity_max=360.
+    confetti.scale_amount_min=5.0
+    confetti.scale_amount_max=9.0
+    var grad=Gradient.new()
+    grad.colors=PackedColorArray([Color("ff5e7e"),Color("ffd24c"),Color("56d9b8"),Color("fff5d6")])
+    confetti.color_initial_ramp=grad
+    confetti.finished.connect(confetti.queue_free)
+    confetti.emitting=true
+    var ring_fx=Polygon2D.new()
+    var pts=PackedVector2Array()
+    for i in 24:
+        var a=i*TAU/24.
+        pts.append(Vector2(cos(a),sin(a))*16.)
+    ring_fx.polygon=pts
+    ring_fx.position=scr
+    ring_fx.color=Color(1.,.90,.48,.48)
+    add_child(ring_fx)
+    var tw=ring_fx.create_tween().set_parallel()
+    tw.tween_property(ring_fx,"scale",Vector2.ONE*5.2,.46).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+    tw.tween_property(ring_fx,"modulate:a",0.,.46)
+    tw.chain().tween_callback(ring_fx.queue_free)
 func _process(delta):
     if not m or not island:return
     frame_camera(delta)

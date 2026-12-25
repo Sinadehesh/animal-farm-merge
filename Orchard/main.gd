@@ -23,11 +23,17 @@ var overlay=""
 var page=0
 var chosen=-1
 var drag=-1
+var hover_slot=-1
 var ghost
+var ghost_shadow
 var press=Vector2.ZERO
 var elapsed=0.0
 var tick_left=0.0
 var note_time=0.0
+var idle_hint=0.0
+var merge_streak=0
+var last_merge_t=-10.0
+var last_level=1
 var toast_box
 var refs={}
 var bold
@@ -51,6 +57,7 @@ func _ready():
     db=m.db
     s=m.s
     art=db.art
+    last_level=int(s.level)
     bold=FontVariation.new()
     bold.base_font=ThemeDB.fallback_font
     bold.variation_embolden=.65
@@ -88,6 +95,12 @@ func _process(delta):
         return
     elapsed+=delta
     tick_left-=delta
+    if split and overlay=="" and drag<0 and not garden.busy and not s.calm:
+        idle_hint+=delta
+        if idle_hint>=5.5:
+            idle_hint=1.5
+            pulse_hint_pair()
+    else:idle_hint=0.0
     if note_time<=0 and m.notices.size() and overlay!="story":toast(m.notices.pop_front())
     if tick_left<=0:
         tick_left=1
@@ -119,12 +132,16 @@ func music():
         $Music.stream.loop=true
     if s.mute:$Music.stop()
     elif not $Music.playing:$Music.play()
-func sound(key):
+func sound(key,pitch=1.0,vol=-6.0):
     if s.mute or DisplayServer.get_name()=="headless":return
     if not art.sounds.has(key):key="merge"
     if not audio.has(key):audio[key]=load("res://"+art.sounds[key])
     $Effects.stream=audio[key]
-    $Effects.volume_db=-6
+    $Effects.volume_db=vol
+    var p=pitch
+    if is_equal_approx(p,1.0) and key in ["tap","click","knock","coin","pop"]:
+        p=randf_range(.95,1.06)
+    $Effects.pitch_scale=clampf(p,.75,1.65)
     $Effects.play()
 func clear(parent):
     for o in parent.get_children():
@@ -189,8 +206,10 @@ func btn(parent,words,x,y,w,h,fn,color="blue",px=21,icon=""):
         b.pressed.connect(func():
             sound("click")
             fn.call())
-        b.button_down.connect(func():b.scale=Vector2(.95,.95))
+        b.button_down.connect(func():b.scale=Vector2(.94,.94))
         b.button_up.connect(func():b.scale=Vector2.ONE)
+        b.mouse_entered.connect(func():b.modulate=Color(1.07,1.07,1.07))
+        b.mouse_exited.connect(func():b.modulate=Color.WHITE)
     else:b.disabled=true
     parent.add_child(b)
     var offset=0
@@ -213,8 +232,11 @@ func open(which,pg=0):
     overlay=which
     page=pg
     drag=-1
+    hover_slot=-1
     if ghost:ghost.queue_free()
     ghost=null
+    if ghost_shadow:ghost_shadow.queue_free()
+    ghost_shadow=null
     draw_all()
 func back():
     if tour_id:
@@ -228,6 +250,10 @@ func back():
         draw_all()
     else:open("settings")
 func change():
+    if int(s.level)>last_level:
+        last_level=int(s.level)
+        sound("levelup",1.0,-3.0)
+        level_up_fx()
     m.save()
     draw_all()
 func draw_all():
@@ -278,9 +304,13 @@ func header():
     if not split:
         var title=box(hud,740,14,457,67)
         var name_str=m.zones[s.zone].name if s.zone in m.zones else ("Town Square" if s.zone=="town" else "Market")
-        text(title,name_str,20,4,270,57,25,INK,false,true)
+        text(title,name_str,20,2,265,44,24,INK,false,true)
         var prog=garden.sections.ids
-        text(title,"%d / %d"%[m.count(prog),prog.size()],292,4,138,57,22,GREEN,true,true)
+        var done_cnt=m.count(prog)
+        var ratio=float(done_cnt)/maxf(1.,float(prog.size()))
+        box(title,20,48,262,9,Color("e4c99b"),4,INK,0)
+        if ratio>0:box(title,20,48,maxf(10.,262.*ratio),9,Color("54ad42") if ratio<1. else Color("f2b52c"),4,INK,0)
+        text(title,"%d / %d"%[done_cnt,prog.size()],292,4,138,57,22,GREEN,true,true)
         btn(hud,"•••",1202,15,66,65,open.bind("settings"),"blue",23)
     var buttons=[["Map","map",art.buildings.town],["Jobs","jobs",art.ui.jobs],["Market","market",art.portraits.shopkeeper],["Story","journal",art.story.book],["Gifts","gifts",art.ui.gift]]
     for j in buttons.size():
@@ -291,6 +321,8 @@ func header():
         l.add_theme_constant_override("outline_size",6)
         l.add_theme_color_override("font_outline_color",INK)
         if v[1]=="gifts" and (s.gift!=s.day or s.crates.size()):
+            pic(b,art.kit.badge_alert,54,-6,32,32)
+        if v[1]=="jobs" and m.active.any(func(jid):return m.ready(jid)):
             pic(b,art.kit.badge_alert,54,-6,32,32)
     if split:
         btn(hud,"Settings",112,94,152,52,open.bind("settings"),"blue",18)
@@ -364,12 +396,17 @@ func job_card():
         if not s.owned.has(land):action_name="Deeds"
         elif split and land==s.land:action_name="How to make"
     elif need and split:action_name="Show me"
+    var act_btn
     if split:
         text(p,caption,20,105,432,60,19,GREEN if ok else HONEY,false,true,true)
-        btn(p,action_name,477,102,209,64,action.bind(id),"green" if ok else "blue")
+        act_btn=btn(p,action_name,477,102,209,64,action.bind(id),"green" if ok else "blue")
     else:
         text(p,caption,x,95,413,31,18,GREEN if ok else HONEY,false,true)
-        btn(p,action_name,844,27,235,88,action.bind(id),"green" if ok else "blue",26,art.ui.hammer if ok else art.ui.merge)
+        act_btn=btn(p,action_name,844,27,235,88,action.bind(id),"green" if ok else "blue",26,art.ui.hammer if ok else art.ui.merge)
+    if ok and not s.calm and act_btn:
+        var pulse=act_btn.create_tween().set_loops()
+        pulse.tween_property(act_btn,"scale",Vector2.ONE*1.045,.62).set_trans(Tween.TRANS_SINE)
+        pulse.tween_property(act_btn,"scale",Vector2.ONE,.62).set_trans(Tween.TRANS_SINE)
     if not split and (ok or action_name!="Merge"):
         btn(hud,"Merge",1065,542,180,73,start_board.bind(s.land),"blue",21,art.ui.merge)
 
@@ -389,6 +426,7 @@ func action(id):
     if m.ready(id):
         if t.needs[0].has("own"):
             m.finish(id)
+            sound("unlock",1.0,-3.0)
             finish_repair()
         else:
             show_job(id)
@@ -455,27 +493,67 @@ func title_of(x,l):
             if key=="fair":return db.themes[int(s.fair)%4].names[int(x.tier)].get_slice(" ",1)
             return db.names[key][int(x.tier)]
         _:return m.special(x).capitalize()
+func needed_items():
+    var wanted={}
+    var ids=[s.focus] if s.focus and m.active.has(s.focus) else []
+    for id in m.active:
+        if id not in ids:ids.append(id)
+    for id in ids:
+        if not db.jobs.has(id):continue
+        for n in db.jobs[id].needs:
+            if n.has("item") and m.have(id,n)<n.get("n",1):
+                wanted[n.item+":"+str(int(n.tier))]=true
+    return wanted
+
 func worktable():
     var base=box(hud,SIDE,5,532,790,Color("fff2d6"),26)
+    var tray=box(base,18,64,496,648,Color("b97b42"),18,Color("6e3d21"),3)
+    tray.clip_children=CanvasItem.CLIP_CHILDREN_AND_DRAW
+    tray.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    var bg_path=art.boards.get(s.land,art.boards.barn)
+    var bg_pic=pic(tray,bg_path,0,0,496,648)
+    bg_pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+    bg_pic.modulate=Color(1.,.94,.85,.42) if s.land!="fair" else Color(1.,.88,.66,.48)
     var title=db.areas[s.land].name if s.land!="fair" else db.themes[int(s.fair)%4].name
     text(base,title,22,6,282,56,26,INK,false,true)
     btn(base,"Board",282,7,127,53,open.bind("boards"),"orange",18)
     btn(base,"Back",414,7,105,53,back,"blue",18)
     var b=m.grid()
+    var wanted=needed_items()
     for i in 48:
         var x=b[i]
-        var cell=box(base,START.x-SIDE+TILE*(i%6),START.y-5+TILE*floori(i/6.0),77,77,Color("f2deb6") if (i+floori(i/6.0))%2==0 else Color("f9e9c9"),13,Color("ddb273"),0)
+        var even=(i+floori(i/6.0))%2==0
+        var cell=box(base,START.x-SIDE+TILE*(i%6),START.y-5+TILE*floori(i/6.0),77,77,Color("f2deb6e6") if even else Color("fbf0d6ee"),13,Color("d8a968"),1)
         slots.append(cell)
         cell.mouse_filter=Control.MOUSE_FILTER_IGNORE
         cell.pivot_offset=Vector2(38,38)
         if not x:continue
+        var is_needed=m.available(x) and wanted.has(x.get("chain",s.land)+":"+str(int(x.tier)))
         if i==chosen or (chosen>=0 and m.compatible(b[chosen],x)):
             var style=cell.get_theme_stylebox("panel")
             style.bg_color=Color("ffda74") if i==chosen else Color("d9efa9")
-            style.border_color=Color("dc8a28") if i==chosen else Color("70ac33")
+            style.border_color=Color("dc8a28") if i==chosen else Color("5ba832")
             style.set_border_width_all(3)
-        pic(cell,icon(x,s.land),3,3,71,71)
-        if m.producer(x):pic(cell,art.ui.energy,-2,-2,31,31)
+        elif is_needed:
+            var style=cell.get_theme_stylebox("panel")
+            style.bg_color=Color("e6f8c2")
+            style.border_color=Color("4ea334")
+            style.set_border_width_all(3)
+        var icon_pic=pic(cell,icon(x,s.land),3,3,71,71)
+        if m.producer(x):
+            pic(cell,art.ui.energy,-2,-2,31,31)
+            if not x.has("until") and not x.get("web",false) and not s.calm:
+                icon_pic.pivot_offset=Vector2(35,35)
+                var br=icon_pic.create_tween().set_loops()
+                br.tween_property(icon_pic,"scale",Vector2.ONE*1.045,1.05).set_trans(Tween.TRANS_SINE)
+                br.tween_property(icon_pic,"scale",Vector2.ONE,1.05).set_trans(Tween.TRANS_SINE)
+        if is_needed:
+            var chk=pic(cell,art.ui.check,49,-3,28,28)
+            if not s.calm:
+                chk.pivot_offset=Vector2(14,14)
+                var tw=chk.create_tween().set_loops()
+                tw.tween_property(chk,"scale",Vector2.ONE*1.12,.65).set_trans(Tween.TRANS_SINE)
+                tw.tween_property(chk,"scale",Vector2.ONE,.65).set_trans(Tween.TRANS_SINE)
         if x.get("web",false):pic(cell,art.ui.cobweb,0,0,77,77).modulate.a=.65
         if x.has("bubble"):pic(cell,art.special.bubble if art.special.bubble is String else art.special.bubble[0],0,0,77,77)
         if x.has("until") or x.has("bubble"):
@@ -523,16 +601,20 @@ func use_selected():
     if chosen<0:return
     var x=m.grid()[chosen]
     if not x:return
+    var sfx="coin"
     if x.has("until") and s.skip>0:
         s.skip-=1
         x.erase("until")
         x.erase("left")
+        sfx="sparkle"
     elif x.has("until") or x.has("bubble") or x.get("web",false):
         var price=bubble_price(x) if x.has("bubble") else (5 if x.get("web",false) else 2)
         if s.gems<price:
+            sound("nope")
             toast("You need more gems.")
             return
         s.gems-=price
+        sfx="pop" if x.has("bubble") else "sparkle"
         if x.has("web"):m.record("webs")
         for key in ["web","bubble","until","left"]:x.erase(key)
     elif m.special(x) in ["coin","xp","gem","energy"]:
@@ -542,6 +624,7 @@ func use_selected():
         m.record("collected")
         m.grid()[chosen]=null
         m.refresh()
+    sound(sfx)
     chosen=-1
     change()
 func sell():
@@ -570,25 +653,147 @@ func restore_item(i):
     b[target]=slot.x
     s.bag.remove_at(i)
     start_board(slot.land)
-func bounce(node):
+func slot_center(i):
+    return START+Vector2(TILE*(i%6)+38.5,TILE*floori(i/6.0)+38.5)
+func bounce(node,peak=1.16):
     if s.calm:return
     var move=node.create_tween()
-    move.tween_property(node,"scale",Vector2.ONE*1.14,.085)
-    move.tween_property(node,"scale",Vector2.ONE,.18).set_trans(Tween.TRANS_BACK)
+    move.tween_property(node,"scale",Vector2.ONE*peak,.08)
+    move.tween_property(node,"scale",Vector2.ONE,.19).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+func shake_slot(i):
+    if s.calm or i<0 or i>=slots.size():return
+    var n=slots[i]
+    var ox=n.position.x
+    var tw=n.create_tween()
+    tw.tween_property(n,"position:x",ox-7.,.045)
+    tw.tween_property(n,"position:x",ox+7.,.055)
+    tw.tween_property(n,"position:x",ox-4.,.045)
+    tw.tween_property(n,"position:x",ox,.045)
+func float_board_text(pos,words,col=Color("fff6b8"),px=19):
+    if s.calm or DisplayServer.get_name()=="headless":return
+    var l=Label.new()
+    l.text=words
+    l.position=pos-Vector2(115,24)
+    l.size=Vector2(230,36)
+    l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+    l.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    l.add_theme_font_override("font",bold)
+    l.add_theme_font_size_override("font_size",px)
+    l.add_theme_color_override("font_color",col)
+    l.add_theme_constant_override("outline_size",5)
+    l.add_theme_color_override("font_outline_color",INK)
+    top_layer.add_child(l)
+    var tw=l.create_tween().set_parallel()
+    tw.tween_property(l,"position:y",l.position.y-46.,.82).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+    tw.tween_property(l,"modulate:a",0.,.82).set_delay(.28)
+    tw.chain().tween_callback(l.queue_free)
+func board_burst(pos,count=10,col=Color("ffd759")):
+    if s.calm or DisplayServer.get_name()=="headless":return
+    var fx=CPUParticles2D.new()
+    top_layer.add_child(fx)
+    fx.position=pos
+    fx.texture=load("res://"+art.ui.star)
+    fx.amount=count
+    fx.emitting=false
+    fx.one_shot=true
+    fx.lifetime=.62
+    fx.explosiveness=.96
+    fx.spread=180.
+    fx.initial_velocity_min=65.
+    fx.initial_velocity_max=165.
+    fx.gravity=Vector2(0,180.)
+    fx.scale_amount_min=.022
+    fx.scale_amount_max=.055
+    fx.color=col
+    fx.finished.connect(fx.queue_free)
+    fx.emitting=true
+    var ring_fx=Polygon2D.new()
+    var pts=PackedVector2Array()
+    for k in 20:
+        var a=k*TAU/20.
+        pts.append(Vector2(cos(a),sin(a))*14.)
+    ring_fx.polygon=pts
+    ring_fx.position=pos
+    ring_fx.color=Color(col.r,col.g,col.b,.45)
+    top_layer.add_child(ring_fx)
+    var tw=ring_fx.create_tween().set_parallel()
+    tw.tween_property(ring_fx,"scale",Vector2.ONE*3.2,.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+    tw.tween_property(ring_fx,"modulate:a",0.,.32)
+    tw.chain().tween_callback(ring_fx.queue_free)
+func spawn_arc(from_i,to_i,tex_path):
+    if s.calm or DisplayServer.get_name()=="headless" or from_i<0 or to_i<0:return
+    var a=slot_center(from_i)-Vector2(34,34)
+    var b=slot_center(to_i)-Vector2(34,34)
+    var flyer=pic(top_layer,tex_path,a.x,a.y,68,68)
+    flyer.pivot_offset=Vector2(34,34)
+    flyer.scale=Vector2.ONE*.52
+    var peak=a.lerp(b,.5)-Vector2(0,38.)
+    var tw=flyer.create_tween()
+    tw.tween_method(func(u):
+        var p1=a.lerp(peak,u)
+        var p2=peak.lerp(b,u)
+        flyer.position=p1.lerp(p2,u)
+        flyer.scale=Vector2.ONE*(.52+.56*sin(u*PI*.75)),0.,1.,.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+    tw.tween_callback(flyer.queue_free)
+func level_up_fx():
+    if s.calm or DisplayServer.get_name()=="headless":return
+    board_burst(Vector2(100,48),24,Color("ffda4b"))
+    float_board_text(Vector2(640,185),"LEVEL %d!"%int(s.level),Color("ffeb85"),30)
+func pulse_hint_pair():
+    var b=m.grid()
+    for i in 48:
+        var a=b[i]
+        if not a or a.get("web",false) or a.has("bubble") or m.special(a)=="box":continue
+        for j in range(i+1,48):
+            if m.compatible(a,b[j]):
+                if i<slots.size() and j<slots.size():
+                    bounce(slots[i],1.09)
+                    bounce(slots[j],1.09)
+                return
+func update_drag_highlights(src,hov):
+    if src<0 or slots.size()!=48:return
+    var b=m.grid()
+    var a=b[src]
+    for k in 48:
+        var cell=slots[k]
+        if k==src:
+            cell.modulate.a=.42
+            continue
+        cell.modulate.a=1.0
+        var compat=a and b[k] and m.compatible(a,b[k])
+        var style=cell.get_theme_stylebox("panel")
+        if compat and k==hov:
+            style.bg_color=Color("fff08a")
+            style.border_color=Color("42a82a")
+            style.set_border_width_all(4)
+            cell.scale=Vector2.ONE*1.07
+        elif compat:
+            style.bg_color=Color("d9efa9")
+            style.border_color=Color("5ba832")
+            style.set_border_width_all(3)
+            cell.scale=Vector2.ONE
+        else:
+            cell.scale=Vector2.ONE
 func produce(i):
     if garden.busy or not split or overlay or tour_id:return
+    idle_hint=0.0
     var j=m.grid().find(null)
     var issue=m.spawn(i)
     chosen=-1
     if issue:
         chosen=i
+        sound("nope")
+        shake_slot(i)
         toast(issue)
         draw_all()
         return
     sound("tap")
     save_pending=true
     draw_all()
-    if j>=0 and j<slots.size():bounce(slots[j])
+    if i>=0 and i<slots.size():bounce(slots[i],.91)
+    if j>=0 and j<slots.size():
+        bounce(slots[j],1.18)
+        if m.grid()[j]:spawn_arc(i,j,icon(m.grid()[j],s.land))
 func index_at(p):
     var loc=p-START
     if loc.x<0 or loc.y<0 or loc.x>=TILE*6 or loc.y>=TILE*8:return -1
@@ -599,31 +804,58 @@ func _input(e):
         if e.keycode==KEY_ESCAPE:
             back()
             return
+        if overlay=="story" and not s.queue.is_empty() and e.keycode in [KEY_SPACE,KEY_ENTER,KEY_KP_ENTER]:
+            var cur=s.queue.front()
+            if not (cur.size()>2 and cur[2] is Array):
+                sound("click")
+                advance(0)
+                return
         if tour_id and e.keycode in [KEY_LEFT,KEY_RIGHT]:tour_step(-1 if e.keycode==KEY_LEFT else 1)
     if tour_id:return
     if overlay!="" or not split:return
     if e is InputEventMouseMotion and drag>=0 and ghost:
-        ghost.position=e.position-Vector2(39,46)
-        ghost.visible=e.position.distance_to(press)>9
+        var moved=e.position.distance_to(press)>9
+        ghost.position=e.position-Vector2(45,52)
+        ghost.visible=moved
+        if ghost_shadow:
+            ghost_shadow.position=e.position-Vector2(38,34)
+            ghost_shadow.visible=moved
+        if moved:
+            idle_hint=0.0
+            var hov=index_at(e.position)
+            if hov!=hover_slot:
+                hover_slot=hov
+                update_drag_highlights(drag,hover_slot)
     if not (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT):return
     var i=index_at(e.position)
     if e.pressed:
         if i<0:return
+        idle_hint=0.0
         drag=i
+        hover_slot=-1
         press=e.position
         var x=m.grid()[i]
         if x and m.special(x)!="box" and not x.get("web",false) and not x.has("bubble"):
-            ghost=pic(top_layer,icon(x,s.land),0,0,86,86)
+            ghost_shadow=box(top_layer,0,0,76,76,Color(0,0,0,.22),38,INK,0)
+            ghost_shadow.mouse_filter=Control.MOUSE_FILTER_IGNORE
+            ghost_shadow.visible=false
+            ghost=pic(top_layer,icon(x,s.land),0,0,90,90)
             ghost.visible=false
     elif drag>=0:
         var src=drag
         drag=-1
+        hover_slot=-1
         if ghost:ghost.queue_free()
         ghost=null
-        if i<0:return
+        if ghost_shadow:ghost_shadow.queue_free()
+        ghost_shadow=null
+        if i<0:
+            draw_all()
+            return
         if src!=i:drop(src,i)
         else:tap(i)
 func tap(i):
+    idle_hint=0.0
     var x=m.grid()[i]
     if chosen>=0 and i!=chosen and (not x or m.compatible(m.grid()[chosen],x)):
         drop(chosen,i)
@@ -635,15 +867,52 @@ func tap(i):
     sound("click")
     draw_all()
 func drop(i,j):
+    idle_hint=0.0
+    var b=m.grid()
+    var had_web=b[j] and b[j].get("web",false)
+    var boxes_before=s.stats.get("boxes",0)
+    var level_before=int(s.level)
     var state=m.slide(i,j)
     chosen=-1
-    if state=="locked":toast("Use a match, or merge next to a crate.")
+    if state=="locked":
+        sound("nope")
+        toast("Use a match, or merge next to a crate.")
     if state=="merge":
-        sound("merge_"+s.land)
+        if elapsed-last_merge_t<2.6:merge_streak=mini(merge_streak+1,8)
+        else:merge_streak=1
+        last_merge_t=elapsed
+        var merged=m.grid()[j]
+        var sfx="merge_"+s.land
+        if merged:
+            var mk=m.special(merged)
+            var mchain=merged.get("chain",s.land)
+            if mk=="shop":sfx="merge_level"
+            elif mk=="" and art.sounds.has("merge_"+mchain):sfx="merge_"+mchain
+            if mk=="" and int(merged.get("tier",0))>=7:sfx="merge_big"
+            elif mk=="" and int(merged.get("tier",0))>=4:sfx="merge_mid"
+        sound(sfx,1.0+(merge_streak-1)*.06,-5.0)
+        if had_web:sound("sparkle",1.08,-7.0)
+        if s.stats.get("boxes",0)>boxes_before:sound("pop",1.04,-5.0)
         m.refresh()
     save_pending=true
+    if int(s.level)>level_before:
+        last_level=int(s.level)
+        sound("levelup",1.0,-3.0)
+        level_up_fx()
     draw_all()
-    if state=="merge" and j>=0 and j<slots.size():bounce(slots[j])
+    if state=="locked":shake_slot(j)
+    if state=="merge" and j>=0 and j<slots.size():
+        var merged=m.grid()[j]
+        var tier_val=int(merged.get("tier",merged.get("level",1))) if merged else 1
+        bounce(slots[j],1.22 if tier_val>=4 else 1.16)
+        var center=slot_center(j)
+        board_burst(center,18 if tier_val>=5 else 11,Color("ffda55") if tier_val>=4 else Color("8ce868"))
+        if merged:
+            var tag=title_of(merged,s.land)
+            if merge_streak>=2:tag+="  ×%d!"%merge_streak
+            float_board_text(center,tag,Color("fff5a8") if merge_streak<2 else Color("98ff98"),19 if merge_streak<2 else 21)
+        if s.stats.get("boxes",0)>boxes_before:
+            float_board_text(center+Vector2(0,-28),"Crate open!",Color("ffd27d"),18)
 func _unhandled_input(e):
     if not m or overlay or garden.busy:return
     if not tour_id and split and e is InputEventMouse and e.position.x>SIDE:return
@@ -703,8 +972,16 @@ func popup():
         return
     var names={"map":"Sunnyvale","jobs":"Restoration jobs","market":"Marigold’s Market","journal":"The Lost Golden Bell","gifts":"Rewards","bag":"Inventory","orders":"Town orders","settings":"Settings","boards":"Choose a board","recipe":"How to make it"}
     var panel=box(modal,124,39,1032,722)
+    panel.pivot_offset=panel.size*.5
+    box(panel,18,12,920,64,Color("f7deb0"),18,Color("d9a868"),1).mouse_filter=Control.MOUSE_FILTER_IGNORE
     text(panel,names[overlay],34,15,842,61,33,INK,false,true)
     btn(panel,"",948,12,66,65,back,"close")
+    if not s.calm:
+        panel.scale=Vector2(.95,.95)
+        panel.modulate.a=.0
+        var ptw=panel.create_tween().set_parallel()
+        ptw.tween_property(panel,"scale",Vector2.ONE,.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+        ptw.tween_property(panel,"modulate:a",1.,.10)
     match overlay:
         "map":map_panel(panel)
         "jobs":job_list(panel)
@@ -737,7 +1014,7 @@ func story_card():
     if by=="":by="The note"
     text(p,by,256,17,720,47,26,HONEY,false,true)
     var body=text(p,msg,256,65,754,116,29 if msg.length()<90 else 25,INK,false,true,true)
-    pic(p,portrait,10,5,230,257)
+    var face_pic=pic(p,portrait,10,5,230,257)
     var choices=reply if reply is Array else [{"label":reply if reply else ("Continue" if s.queue.size()>1 else "Back to town")}]
     var w=754.0/choices.size()
     for i in choices.size():
@@ -751,9 +1028,12 @@ func story_card():
         btn(modal,"Garden Tour",20,20,211,58,start_tour,"green",19,art.ui.sparkle)
         btn(modal,"Skip intro",1088,20,171,58,skip_intro,"blue",19)
     if not s.calm:
-        var anim=create_tween()
-        p.position.y+=14
-        anim.tween_property(p,"position:y",472,.15)
+        var anim=create_tween().set_parallel()
+        p.position.y+=16
+        anim.tween_property(p,"position:y",472,.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+        face_pic.pivot_offset=Vector2(115,240)
+        face_pic.scale=Vector2(.92,.92)
+        anim.tween_property(face_pic,"scale",Vector2.ONE,.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 func skip_intro():
     s.queue=[]
     advance(0)
@@ -1172,6 +1452,7 @@ func graphics():
     get_viewport().msaa_3d=Viewport.MSAA_DISABLED if lite else Viewport.MSAA_2X
     get_viewport().scaling_3d_scale=.78 if lite else 1.
     garden.island.sun.shadow_enabled=not lite
+    if garden.island.env:garden.island.env.glow_enabled=not lite
 
 func settings(p):
     var prefs=[["light","Light",["Local time","Day","Dusk","Night"][int(s.light)]],["weather","Weather",["Auto","Clear","Rain"][int(s.weather)]],["mute","Sound and music","Off" if s.mute else "On"],["calm","Reduce motion","On" if s.calm else "Off"],["mode","Producer power","×%d"%s.mode if s.level>=10 else "Level 10"],["lite","3D graphics","Light" if s.get("lite",false) else "Full"]]

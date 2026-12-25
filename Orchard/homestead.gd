@@ -24,6 +24,7 @@ var yard
 var road_node
 var env
 var sun
+var fill_light
 var skin
 var clock=0.0
 var dusk=0.0
@@ -38,6 +39,9 @@ var saved={}
 var marks={}
 var states={}
 var shared_jobs=[]
+var fireflies=[]
+var motes=[]
+var smoke=[]
 
 func select(n,key,p=Vector3.ZERO,expected=true):
     var obj=node(n,"After_"+key if expected else "Before_"+key,p)
@@ -123,6 +127,7 @@ func rock(n,x,z,y=-.045,size=.34):
 func watercourse():
     water=ShaderMaterial.new()
     water.shader=preload("res://brook.gdshader")
+    water.set_shader_parameter("is_river",river)
     plane(yard,40,40,Vector3(0,-.209,0),water)
     if river:
         bank(yard,-20,2.50,-20,20)
@@ -363,6 +368,10 @@ func house(parent,x,z,yaw,scale_factor,cladding,tiles,style_name="barn"):
     if style_name!="coop":
         box(n,Vector3(-1.35,3.83,-.907),Vector3(.639,1.661,.664),"a44a38")
         for i in 3:box(n,Vector3(-1.35,4.2+i*.241,-.907),Vector3(.761,.11,.744),"dc7751")
+        for i in 4:
+            var puff=node(n,"Smoke",Vector3(-1.35,4.85,-.907))
+            ball(puff,Vector3.ZERO,.22,"f4efe6")
+            smoke.append([puff,Vector3(-1.35,4.85,-.907),i*.25+rand(0,.2)])
     if frame:
         box(n,Vector3(0,1.212,1.915),Vector3(2.42,2.42,.155),DARK)
         for side in [-1,1]:
@@ -684,8 +693,13 @@ func build(owner,location):
     indoor=zone=="bigbarn"
     env=Environment.new()
     env.background_mode=Environment.BG_COLOR
-    env.background_color=Color("acd6e0")
+    env.background_color=Color("9fd5eb")
     env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+    var lite=g.m.s.get("lite",false)
+    env.glow_enabled=not lite
+    env.glow_intensity=.32
+    env.glow_bloom=.14
+    env.glow_hdr_threshold=.92
     var e=WorldEnvironment.new()
     e.environment=env
     world.add_child(e)
@@ -693,13 +707,20 @@ func build(owner,location):
     world.add_child(sun)
     sun.position=Vector3(-7,11,4.5)
     sun.look_at(Vector3.ZERO)
-    sun.shadow_enabled=not g.m.s.get("lite",false)
-    sun.shadow_opacity=.82
+    sun.shadow_enabled=not lite
+    sun.shadow_opacity=.80
     sun.shadow_bias=.046
     sun.shadow_normal_bias=.93
     sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
     sun.directional_shadow_max_distance=36.
     sun.light_color=Color("fff0d6")
+    fill_light=DirectionalLight3D.new()
+    world.add_child(fill_light)
+    fill_light.position=Vector3(8,6,-5)
+    fill_light.look_at(Vector3.ZERO)
+    fill_light.shadow_enabled=false
+    fill_light.light_color=Color("b6dcff")
+    fill_light.light_energy=.16
     camera=Camera3D.new()
     camera.name="FarmCamera"
     camera.keep_aspect=Camera3D.KEEP_WIDTH
@@ -710,6 +731,7 @@ func build(owner,location):
     camera.current=true
     skin=ShaderMaterial.new()
     skin.shader=preload("res://terrace.gdshader")
+    biome_palette()
     yard=node(world,"Landscape")
     road_node=node(world,"Footpaths")
     if river or lake:watercourse()
@@ -719,6 +741,7 @@ func build(owner,location):
     else:district()
     surroundings()
     garden_jobs()
+    ambient_life()
     for a in g.people.get_children():
         var h=preload("res://citizen.gd").new()
         world.add_child(h)
@@ -728,19 +751,76 @@ func build(owner,location):
     bake()
     change(false)
 
+func biome_palette():
+    var palettes={
+        "leafpiles":[Color(.72,.73,.25),Color(.36,.52,.23),Color(.78,.55,.35)],
+        "compostbins":[Color(.69,.76,.26),Color(.34,.56,.24),Color(.80,.58,.38)],
+        "mushrooms":[Color(.39,.72,.35),Color(.18,.44,.28),Color(.68,.60,.48)],
+        "muddyshore":[Color(.56,.78,.32),Color(.27,.59,.30),Color(.86,.75,.55)],
+        "boatdock":[Color(.56,.78,.32),Color(.27,.59,.30),Color(.86,.75,.55)],
+        "lilypond":[Color(.52,.78,.36),Color(.24,.57,.33),Color(.82,.75,.63)],
+        "gardengate":[Color(.59,.82,.34),Color(.25,.60,.28),Color(.91,.76,.56)],
+        "rosearch":[Color(.59,.82,.34),Color(.25,.60,.28),Color(.91,.76,.56)],
+        "greenhouse":[Color(.58,.83,.35),Color(.24,.60,.29),Color(.89,.75,.58)],
+        "town":[Color(.61,.80,.30),Color(.30,.63,.28),Color(.87,.74,.57)],
+        "market":[Color(.61,.80,.30),Color(.30,.63,.28),Color(.87,.74,.57)]}
+    var p=palettes.get(zone,[Color(.655,.83,.295),Color(.285,.635,.27),Color(.892,.692,.426)])
+    skin.set_shader_parameter("high",p[0])
+    skin.set_shader_parameter("low",p[1])
+    skin.set_shader_parameter("path_col",p[2])
+
+func ambient_life():
+    if not indoor:
+        for i in 12:
+            var home=Vector3(rand(-6.8,6.8),rand(.55,2.2),rand(-4.2,3.4))
+            var bug=node(world,"Firefly",home)
+            piece(bug,"shine",Vector3.ZERO,Vector3(.055,.055,.055),"ffec78" if zone!="mushrooms" else "7efce8")
+            fireflies.append([bug,home,rand(0,TAU),rand(.7,1.4)])
+    var mode="fluff"
+    if zone in ["leafpiles","compostbins"]:mode="leaf"
+    elif zone in ["rosearch","gardengate","orchard","berryrows","greenhouse"]:mode="petal"
+    elif zone=="mushrooms":mode="spore"
+    elif indoor:mode="dust"
+    var mote_count=14 if mode in ["leaf","petal","spore"] else 8
+    for i in mote_count:
+        var home=Vector3(rand(-7.2,7.2),rand(.6,4.2),rand(-4.8,3.6))
+        var mnode=node(world,"Mote",home)
+        match mode:
+            "leaf":piece(mnode,"dot",Vector3.ZERO,Vector3(.11,.025,.07),pick(["e87a24","d94528","f7b932"]))
+            "petal":piece(mnode,"dot",Vector3.ZERO,Vector3(.085,.02,.065),pick(["ff9eb8","fff2dc","ff6f94"]))
+            "spore":piece(mnode,"shine",Vector3.ZERO,Vector3(.048,.048,.048),pick(["8efae8","b8ff9e","fff09e"]))
+            "dust":piece(mnode,"shine",Vector3.ZERO,Vector3(.036,.036,.036),"ffefb8")
+            _:piece(mnode,"dot",Vector3.ZERO,Vector3(.045,.045,.045),"fff8e6")
+        motes.append([mnode,home,rand(0,TAU),rand(.45,.95),mode])
+
 func sky(light,rain,dt):
     var target=[.0,.0,.52,1.][light]
     dusk=target if first or g.m.s.calm else move_toward(dusk,target,dt*1.2)
     first=false
     var warm=1.-absf(dusk*2.-1.)
-    var tint=Color("fff1d2").lerp(Color("ff9f56"),warm).lerp(Color("8eb1ff"),dusk*dusk)
+    var tint=Color("fff2d4").lerp(Color("ff994d"),warm).lerp(Color("8ab0ff"),dusk*dusk)
     sun.light_color=tint
-    sun.light_energy=(.436-.154*dusk)*(.664 if rain else 1.)
-    env.ambient_light_color=Color("e0edff").lerp(Color("acbcfe"),dusk)
-    env.ambient_light_energy=.463-.124*dusk
+    sun.light_energy=(.46-.16*dusk)*(.68 if rain else 1.)
+    var sun_pos=Vector3(-7.0+dusk*2.5,11.0-warm*4.2-dusk*1.6,4.5+warm*2.2)
+    sun.position=sun_pos
+    sun.look_at(Vector3.ZERO)
+    if fill_light:
+        fill_light.light_color=Color("b6dcff").lerp(Color("ffc28a"),warm*.65).lerp(Color("4c68a8"),dusk*dusk)
+        fill_light.light_energy=(.17-.06*dusk)*(.75 if rain else 1.)
+    var bg_day=Color("7fa4bc") if rain else Color("9fd5eb")
+    var bg_dusk=Color("9c736b") if rain else Color("eba16c")
+    var bg_night=Color("15203b") if rain else Color("1f2e54")
+    env.background_color=bg_day.lerp(bg_dusk,warm).lerp(bg_night,dusk*dusk)
+    env.ambient_light_color=Color("e0edff").lerp(Color("ffd9b3"),warm*.45).lerp(Color("8fa7ec"),dusk*dusk)
+    env.ambient_light_energy=(.48-.13*dusk)*(.88 if rain else 1.)
     for i in lamps.size():
-        lamps[i].light_energy=(.14+dusk*2.35)*(1+.036*sin(clock*6+i))
-    if water:water.set_shader_parameter("night",dusk)
+        lamps[i].light_energy=(.14+dusk*2.45)*(1+.042*sin(clock*6+i))
+    if skin:skin.set_shader_parameter("wet",1.0 if rain else 0.0)
+    if water:
+        water.set_shader_parameter("night",dusk)
+        water.set_shader_parameter("rain",1.0 if rain else 0.0)
+    var atmo=g.get_parent().get_node_or_null("Atmosphere")
+    if atmo and atmo.has_method("mood"):atmo.mood(dusk)
 
 func animate(dt):
     if not g.m.s.calm:clock+=dt
@@ -756,7 +836,8 @@ func animate(dt):
         for blade in spins:blade.rotation.z+=dt*(.64 if g.rain else .43)
     for jet in splashes:
         var u=fmod(t*.741+jet[2],1.)
-        jet[0].position=jet[1]*(.154+u*1.132)+Vector3.UP*(1.843+u*2.382-u*u*3.614)
+        var base_y=jet[3] if jet.size()>3 else 1.843
+        jet[0].position=jet[1]*(.154+u*1.132)+Vector3.UP*(base_y+u*2.382-u*u*3.614)
     for fly in flags:fly[0].rotation.y=t*fly[1]+fly[2]
     for leaf in sway:leaf[0].rotation.z=sin(t*1.66+leaf[1])*leaf[2]
     for entry in critters:
@@ -774,6 +855,40 @@ func animate(dt):
         b.position=a[1]+Vector3(1.128*sin(f*.91),.44*cos(f*1.55),.64*cos(f*.65))
         b.rotation.y=f
         for j in 2:a[3][j].rotation.z=(j*2-1)*(.35+sin(f*13.4)*.714)
+    for ff in fireflies:
+        var fn=ff[0]
+        var show_ff=dusk>.32 and not g.rain and not g.m.s.calm
+        fn.visible=show_ff
+        if show_ff:
+            var ph=t*ff[3]+ff[2]
+            fn.position=ff[1]+Vector3(sin(ph*.85)*.65,sin(ph*1.35)*.32,cos(ph*.72)*.55)
+            var pulse=.55+.65*sin(ph*3.1)*sin(ph*3.1)
+            fn.scale=Vector3.ONE*pulse
+    for mt in motes:
+        var mn=mt[0]
+        var mode=mt[4]
+        var show_mt=(not g.rain or mode=="dust") and not g.m.s.calm
+        mn.visible=show_mt
+        if show_mt:
+            var ph=t*mt[3]+mt[2]
+            if mode in ["leaf","petal"]:
+                var fall=fposmod(ph*.28,1.)
+                mn.position=Vector3(mt[1].x+sin(ph*1.6)*.85,4.2*(1.-fall)+.15,mt[1].z+cos(ph*1.2)*.55)
+                mn.rotation=Vector3(ph*1.4,ph*1.8,sin(ph*2.2)*.7)
+            elif mode=="spore":
+                var rise=fposmod(ph*.22,1.)
+                mn.position=Vector3(mt[1].x+sin(ph*1.1)*.55,.25+rise*3.4,mt[1].z+cos(ph*.9)*.45)
+                mn.scale=Vector3.ONE*sin(rise*PI)*1.15
+            else:
+                mn.position=mt[1]+Vector3(sin(ph*.65)*.52,cos(ph*.48)*.28,sin(ph*.52)*.42)
+    for sm in smoke:
+        var sn=sm[0]
+        sn.visible=not g.m.s.calm
+        if sn.visible:
+            var u=fposmod(t*.26+sm[2],1.)
+            sn.position=sm[1]+Vector3(sin(u*4.5+sm[2]*6.)*.22+u*.45,u*2.1,cos(u*3.2)*.14)
+            var sc=sin(u*PI)*(.55+u*.95)
+            sn.scale=Vector3.ONE*maxf(.01,sc)
 
 
 func bed(n,x,z,c,count=5):
@@ -868,70 +983,22 @@ func district():
     if zone in ["henhouse","bigbarn","fieldgate","berryrows","orchard","meadow","stables"]:
         preload("res://farm_repairs.gd").new().install(self)
         return
+    if zone in ["leafpiles","compostbins","mushrooms"]:
+        preload("res://woodland_repairs.gd").new().install(self)
+        return
+    if zone in ["muddyshore","lilypond","boatdock"]:
+        preload("res://waterside_repairs.gd").new().install(self)
+        return
+    if zone in ["gardengate","rosearch","greenhouse"]:
+        preload("res://garden_repairs.gd").new().install(self)
+        return
     var a=part(world,0)
     var b=part(world,1)
     var c=part(world,2)
     var d=part(world,3)
     match zone:
         "windmill":mill(a,b,c,d)
-        "leafpiles","compostbins","mushrooms":woodland(a,b,c,d)
-        "muddyshore","lilypond","boatdock":waterside(a,b,c,d)
-        "gardengate","rosearch","greenhouse":conservatory(a,b,c,d)
         "town","market":village(a,b,c,d)
-
-
-func woodland(a,b,c,d):
-    for x in [-7.14,-4.18,3.54,6.99]:tree(world,x,-5.665,rand(.88,1.22))
-    if zone=="mushrooms":
-        for j in 3:box(a,Vector3(-2.8,j*.129,-1.84-j*.344),Vector3(1.988-j*.19,.321,.509),"bd9c86")
-        for i in 10:
-            var x=-2.835 if not i else -7.334+i*1.52
-            var z=-4.122 if not i else -2.695+rand(-.604,.457)
-            if i and absf(x+2.835)<1.86:continue
-            var m=node(world if not i else b,"Toadstool",Vector3(x,0,z))
-            m.scale=Vector3.ONE*(2.416 if not i else rand(.46,1.17))
-            cyl(m,Vector3(0,.485,0),.627,.97,"ffe1af",Vector3.ZERO,"pot")
-            ball(m,Vector3(0,.956,0),Vector3(.96,.211,.96),CREAM)
-            ball(m,Vector3(0,1.135,0),Vector3(1.025,.58,1.025),"dd3847")
-            for j in 9:
-                var r=j*.698
-                ball(m,Vector3(.865*sin(r),1.417,.865*cos(r)),Vector3(.111,.059,.131),CREAM,Vector3(.847,r,0))
-            ball(m,Vector3(.154,1.691,.081),Vector3(.177,.059,.181),CREAM)
-        box(c,Vector3(-2.837,.993,-2.698),Vector3(1.213,1.456,.254),"26665c")
-        cyl(c,Vector3(-2.837,1.725,-2.698),.606,.254,"26665c",Vector3(PI/2,0,0))
-        ring(c,Vector3(-2.83,1.648,-2.55),.286,GOLD,Vector3(PI/2,0,0))
-        ball(c,Vector3(-2.387,1,-2.504),.094,GOLD)
-        for x in [-4.265,-1.376,4.217]:lantern(d,Vector3(x,0,-1.676))
-        return
-    var leaves=zone=="leafpiles"
-    if leaves:
-        for i in 84:
-            var p=Vector3(rand(-7.3,7.3),.061,rand(-3.2,3.1))
-            ball(a,p,Vector3(.127,.027,.063),pick(["d74f27","ea7924",GOLD]),Vector3(0,i,0))
-        var cart=node(b,"Orchard_cart",Vector3(-3.32,0,-2.613),-.231)
-        box(cart,Vector3(0,.607,0),Vector3(2.694,.224,1.315),WOOD)
-        for s in [-1,1]:
-            ring(cart,Vector3(.142,.586,.746*s),.604,DARK,Vector3(PI/2,0,0))
-            cyl(cart,Vector3(.142,.586,.746*s),.114,.242,GOLD,Vector3(PI/2,0,0))
-            for j in 5:box(cart,Vector3(.142,.586,.746*s),Vector3(1.024,.055,.064),"c5753f",Vector3(0,0,j*.628))
-            box(cart,Vector3(1.869,.624,.437*s),Vector3(1.86,.123,.114),WOOD,Vector3(0,0,-.389))
-            for k in 3:
-                box(cart,Vector3(0,.814+.216*k,.622*s),Vector3(2.678,.197,.09),"ca7643")
-                box(cart,Vector3(1.322*s,.814+.216*k,0),Vector3(.087,.193,1.313),"b56432")
-        for j in 18:ball(cart,Vector3(rand(-1.11,1.11),rand(1.299,1.536),rand(-.41,.41)),.295,pick(["cd5225","ed8627","fda637"]))
-    else:
-        for j in 3:
-            var x=-5.839+j*1.979
-            for s in [-1,1]:
-                for k in 5:
-                    box(a,Vector3(x,.154+k*.252,-3.546+.829*s),Vector3(1.772,.229,.109),"ac6039")
-                    box(a,Vector3(x+.889*s,.154+k*.252,-3.546),Vector3(.134,.229,1.814),"bc7743")
-                box(a,Vector3(x+.798*s,.704,-2.603),Vector3(.166,1.409,.141),WOOD)
-            for i in 7:ball(c,Vector3(x+rand(-.53,.53),1.153,rand(-4.18,-2.891)),.334,pick(["5b8634","654133","80ab34"]))
-    var t=bench(c if leaves else b,Vector3(2.061,0,-2.723),-.186,1.427)
-    for i in 3:pot(c,Vector3(2.085+(i-1)*.924,1.357,-2.67+(i-1)*.191),.904,COLS[i])
-    bed(d,5.431,-2.526,"d482cd")
-    bed(d,-5.126,-1.468,"ffbc28",6)
 
 func cloth_sail(n,points,color):
     var tool=SurfaceTool.new()
@@ -944,163 +1011,6 @@ func cloth_sail(n,points,color):
     sail.mesh=tool.commit()
     sail.material_override=clay
     n.add_child(sail)
-
-func waterside(a,b,c,d):
-    var stone=zone=="lilypond"
-    var harbor=zone=="boatdock"
-    var fix=marker(0) if stone or harbor else "aqua30"
-    var deck=select(world,fix)
-    var wood="b4ab96" if stone else "b86c39"
-    var length=8.934 if stone else 5.595
-    for i in 19:
-        var z=.271-length*(i+.5)/19
-        box(deck,Vector3(-2,.036,z),Vector3(1.966,.21,length/19-.011),Color(wood).lightened(rand(0,.172)))
-        if i%3==0:
-            for s in [-1,1]:
-                cyl(world,Vector3(-2.+s*.942,-.132,z),.148,.676,DARK if not stone else "857467")
-                cyl(deck,Vector3(-2.+s*.942,.359,z),.142,.347,wood)
-                cyl(deck,Vector3(-2.+s*.942,.522,z),.166,.074,CREAM)
-                if i%9==0:lantern(d if stone or harbor else b,Vector3(-2.+s*.942,.564,z),false)
-    for s in [-1,1]:
-        box(deck,Vector3(-2.+s*.938,.449,.271-length*.5),Vector3(.099,.121,length),wood)
-    if stone:
-        for s in [-1,1]:tree(b,7.23*s,-3.415,.982,false,true)
-        for j in 5:
-            var koi=node(c,"Koi",Vector3(2.444,-.226,-4.134))
-            var x=.764+j*.441
-            ball(koi,Vector3(x,0,0),Vector3(.15,.128,.369),"ff9d26")
-            ball(koi,Vector3(x,.025,-.075),Vector3(.152,.119,.099),CREAM)
-            ball(koi,Vector3(x,0,.382),Vector3(.179,.07,.092),"eb5c34")
-            flags.append([koi,.89-.106*j,j*1.19])
-        for i in 10:blossom(c,Vector3(rand(.15,4.44),-.096,rand(-7.32,-1.586)),.311,"ff94b6")
-    else:
-        tree(a,-7.29,-4.045,1.2)
-        if harbor:
-            for j in 8:cyl(b,Vector3(2.673+j%4*1.247,-.399,-6.46-j/4*1.765),.126,1.144,DARK)
-            house(b,4.488,-7.304,-.173,.792,"3d94b1","c04531","coop")
-        else:
-            for x in [1.341,3.47,5.267]:
-                cyl(d,Vector3(x,-.17,-1.45),.468,.081,"528b49")
-                ball(d,Vector3(x,.054,-1.45),Vector3(.292,.248,.322),"78b33a")
-                for s in [-1,1]:
-                    ball(d,Vector3(x+s*.154,.21,-1.318),.114,"89c64a")
-                    ball(d,Vector3(x+s*.154,.252,-1.243),.063,DARK)
-        var boat=node(c,"Sailing_dinghy" if harbor else "Canoe",Vector3(1.791,-.1,-3.553),-.344)
-        sway.append([boat,.31,.043])
-        for j in 15:
-            var x=(j-7)*.247
-            var w=.713-.021*(j-7)**2*.52
-            box(boat,Vector3(x,.0,0),Vector3(.259,.198,w*2),"a45532")
-            for s in [-1,1]:
-                var h=.446+x*x*.053
-                box(boat,Vector3(x,h*.5-.056,w*s),Vector3(.27,h,.09),"225a77" if harbor else "cc4a31",Vector3(.135*s,0,0))
-                box(boat,Vector3(x,h-.043,(w+.032)*s),Vector3(.281,.075,.123),CREAM)
-        for s in [-1,1]:box(boat,Vector3(s*.904,.293,0),Vector3(.28,.124,1.168),"d89151")
-        if harbor:
-            cyl(boat,Vector3(-.318,1.825,0),.053,3.622,DARK)
-            box(boat,Vector3(.487,.762,0),Vector3(1.947,.084,.085),WOOD)
-            cloth_sail(boat,[Vector3(-.278,.813,0),Vector3(1.423,.813,0),Vector3(-.278,3.341,0)],CREAM)
-            cloth_sail(boat,[Vector3(-.395,.744,0),Vector3(-1.673,.744,0),Vector3(-.395,3.064,0)],"ed553b")
-            cloth_sail(boat,[Vector3(-.318,3.685,0),Vector3(-.318,3.365,0),Vector3(.373,3.545,0)],"ed3e36")
-        else:bar(boat,Vector3(-1.44,.484,.359),Vector3(1.574,.55,-.504),.055,WOOD)
-    animal(world,Vector3(-4.416,-.538,-3.423),"duck",.785)
-    animal(world,Vector3(4.385,-.538,-2.484),"duck",.597)
-    register(deck,fix,Vector3(-2,0,-2.82))
-
-
-func arbor(n,blooms,p,rose=true):
-    var frame=node(n,"Trellis",p)
-    var buds=node(blooms,"Rose_vine",p)
-    var shade="fff3d4" if rose else "a76637"
-    for s in [-1,1]:
-        box(frame,Vector3(s*1.464,1.088,0),Vector3(.263,2.218,.27),shade)
-        box(frame,Vector3(s*1.464,.23,0),Vector3(.509,.472,.54),"b99174")
-        for i in 6:
-            var at=Vector3(s*1.46+cos(i*2.7)*.099,.58+i*.328,.194)
-            ball(buds,at,.23,"538837")
-            blossom(buds,at+Vector3(0,0,.183),.216,"f44267" if rose else GOLD,true)
-    for i in 18:
-        var r=i*PI/18
-        var p0=Vector3(cos(r)*1.463,2.12+sin(r)*1.411,0)
-        var p1=Vector3(cos(r+.178)*1.463,2.12+sin(r+.178)*1.411,0)
-        beam(frame,p0,p1,.27,.273,shade)
-        ball(buds,p0+Vector3(0,0,.112),.338,pick(["497d28","74ad30","548831"]))
-        blossom(buds,p0+Vector3(0,.039,.423),.245,pick(["ed334f","ff86a1",CREAM]) if rose else GOLD,true)
-
-func conservatory(a,b,c,d):
-    if zone=="greenhouse":
-        var at=Vector3(-1.527,.0,-4.463)
-        var frame=node(world,"Winter_garden",at)
-        var panels=node(b,"Glass",at)
-        var coat="268775"
-        var glass=StandardMaterial3D.new()
-        glass.albedo_color=Color(.424,.87,.94,.361)
-        glass.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-        glass.cull_mode=BaseMaterial3D.CULL_DISABLED
-        var panel_mesh=BoxMesh.new()
-        for s in [-1,1]:
-            box(frame,Vector3(3.616*s,1.516,0),Vector3(.156,3.129,4.41),coat)
-            for i in 7:
-                var x=.78+i*.47
-                box(frame,Vector3(x*s,.381,2.169),Vector3(.488,.791,.271),"3fa98a")
-            for j in 5:
-                var z=-2.15+j*1.085
-                beam(frame,Vector3(3.616*s,2.97,z),Vector3(0,4.735,z),.14,.146,"a3d486")
-            for side in [-1,1]:
-                var panel=MeshInstance3D.new()
-                panel.mesh=panel_mesh
-                panel.material_override=glass
-                if side==1:
-                    panel.position=Vector3(2.139*s,1.726,2.16)
-                    panel.scale=Vector3(2.931,2.494,.052)
-                else:
-                    panel.position=Vector3(1.81*s,3.831,0)
-                    panel.rotation.z=-s*.456
-                    panel.scale=Vector3(3.95,.072,4.339)
-                panels.add_child(panel)
-                for i in 5:
-                    var x=.716+i*.724
-                    box(frame,Vector3(x*s,1.49,side*2.175),Vector3(.112,3.02,.134),coat)
-                for h in [1.894,2.988]:
-                    box(frame,Vector3(2.16*s,h,side*2.197),Vector3(3.01,.094,.14),coat)
-            box(a,at+Vector3(.757*s,1.551,2.318),Vector3(.195,3.107,.194),"fbe386")
-            tree(c,at.x+2.344*s,at.z+.187,.683,true)
-            for j in 3:pot(c,at+Vector3((1.33+j*.945)*s,0,2.781),1.01,COLS[j])
-        box(frame,Vector3(0,4.73,0),Vector3(.157,.17,4.5),coat)
-        box(a,at+Vector3(0,3.08,2.343),Vector3(1.92,.201,.232),"fbe386")
-        var latch=select(world,"flower23",at+Vector3(0,0,2.241),false)
-        for i in [-1,0,1]:box(latch,Vector3(.0,1.369+i*.536,0),Vector3(1.722,.312,.114),WOOD,Vector3(0,0,.164*i))
-        bed(d,4.776,-2.14,"fe6db9",6)
-        tree(world,6.158,-5.431,1.033,false,true)
-        return
-    var roses=zone=="rosearch"
-    arbor(a,c if roses else d,Vector3(-2.884,0,-2.444),roses)
-    for i in 2:
-        fence(a,-6.27,-2.51-i*.259,3.861,.16) if i==0 else fence(a,.331,-2.581,3.7,-.14)
-        tree(world,-6.32+i*12.934,-5.089,.988,false,true)
-    if roses:
-        var pool=node(b,"Fountain",Vector3(3.262,0,-3.645))
-        cyl(pool,Vector3(0,.243,0),1.715,.46,"c59772")
-        ring(pool,Vector3(0,.55,0),1.826,CREAM)
-        cyl(pool,Vector3(0,.575,0),1.48,.06,"58c6d5")
-        cyl(pool,Vector3(0,.994,0),.305,1.04,"f1c992",Vector3.ZERO,"pot")
-        cyl(pool,Vector3(0,1.478,0),.817,.377,CREAM,Vector3(PI,0,0),"pot")
-        cyl(pool,Vector3(0,1.688,0),.758,.082,"70cfe7")
-        ball(pool,Vector3(0,1.798,0),.231,GOLD)
-        for j in 8:
-            var axis=Vector3(cos(j*PI/4),0,sin(j*PI/4))
-            for k in 6:
-                var drop=node(pool,"Droplet")
-                piece(drop,"dot",Vector3.ZERO,Vector3(.041,.102,.041),"b3f6ff")
-                splashes.append([drop,axis,k/6.+j*.216])
-        for x in [-5.847,.455,6.137]:
-            lantern(d,Vector3(x,0,-1.298))
-            pot(d,Vector3(x+.51,0,-1.323),1.,PINK)
-    else:
-        for i in 3:hive(c,2.977+1.231*i,-3.977)
-        for j in 5:box(b,Vector3(-2.877,.026,-2.621-j*.733),Vector3(1.52,.083,.696),"cda781")
-        bed(d,4.426,-1.914,"ef4753",6)
-        bed(d,-5.694,-1.614,"fbb325",5)
 
 func village(a,b,c,d):
     preload("res://farm_repairs.gd").new().install(self)

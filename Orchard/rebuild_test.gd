@@ -26,6 +26,7 @@ func run():
             for id in g.sections.ids:verify(g.island.marks.has(id),"Missing work marker "+id)
         await process_frame
     verify(total==494,"Farm and town job total")
+    verify(shared==0,"No area should still use generic shared placements")
     print("AREA JOBS ",total," SHARED ",shared)
     rules.s.zone="barnyard"
     g.populate(rules)
@@ -53,7 +54,7 @@ func run():
             await process_frame
     verify(g.last_mask.count(255)==29,"Complete barnyard after reload")
     var checked=0
-    for z in ["henhouse","bigbarn","fieldgate","berryrows","orchard","meadow","stables","windmill","town","market"]:
+    for z in ["henhouse","bigbarn","fieldgate","berryrows","orchard","meadow","stables","windmill","leafpiles","compostbins","mushrooms","muddyshore","lilypond","boatdock","gardengate","rosearch","greenhouse","town","market"]:
         rules.s.zone=z
         rules.s.land=rules.zones[z].land if rules.zones.has(z) else "barn"
         rules.s.owned[rules.s.land]=true
@@ -61,11 +62,11 @@ func run():
         var local_ids=g.sections.ids.duplicate()
         verify(g.island.shared_jobs.is_empty(),"Generic placements "+z)
         if z=="town":verify(g.island.env.fog_enabled,"Fog on arrival")
-        if z=="fieldgate":
+        if z in ["fieldgate","muddyshore","lilypond","boatdock","greenhouse"]:
             var exit=g.walks[1][-1]
-            verify(g.blocked(exit)!="","Field gate starts closed")
+            verify(g.blocked(exit)!="","Gate starts closed "+z)
             g.travel(g.clara,exit)
-            verify(g.clara.position!=exit,"Closed gate refused entry")
+            verify(g.clara.position!=exit,"Closed gate refused entry "+z)
         for id in local_ids:
             verify(g.island.marks.has(id),"Missing location "+id)
             verify(not g.blocked(g.work_position(id)),"Inaccessible "+id)
@@ -79,11 +80,11 @@ func run():
                 if record[0].is_visible_in_tree() and record[0].get_child_count()>0:seen=true
                 verify(record[0].visible==record[1],"After "+id)
             verify(seen,"No independent scene change for "+id)
-            if id=="farm6":
+            if id in ["farm6","aqua30","aqua15","aqua23","flower23"]:
                 var goal=g.walks[1][-1]
-                verify(g.blocked(goal)=="","Repaired gate opens")
+                verify(g.blocked(goal)=="","Repaired gate opens "+id)
                 g.travel(g.clara,goal)
-                verify(g.clara.position.distance_to(goal)<1.,"Walk through repaired gate")
+                verify(g.clara.position.distance_to(goal)<1.,"Walk through repaired gate "+id)
                 g.clara.position=g.along(.45)
             if id=="town1":verify(not g.island.env.fog_enabled,"Repair clears fog")
             if z=="market":verify(g.last_mask.count(255)==1,"Only purchased deed "+id)
@@ -102,6 +103,34 @@ func run():
                     verify(record[0].visible==(rules.s.done.has(key)==record[1]),"Reload "+key)
             await process_frame
         verify(g.last_mask.count(255)==local_ids.size(),"Full reload "+z)
+        if z=="leafpiles":
+            for raked in ["fert2","fert10","fert32"]:
+                verify(g.island.built[raked].all(func(r):return not r[1] and not r[0].is_visible_in_tree()),"Raking removes leaves "+raked)
+            verify(g.island.built.fert9.filter(func(r):return r[0].is_visible_in_tree()).is_empty(),"Emptied wheelbarrow")
+        if z=="compostbins":
+            verify(g.island.built.fert14.all(func(r):return not r[0].is_visible_in_tree()),"Cleared scattered tools")
+            verify(g.island.built.fert18[0][0].is_visible_in_tree() and g.island.built.fert53[0][0].is_visible_in_tree(),"Lids and labels on bins")
+        if z=="mushrooms":
+            verify(g.island.built.fert28[0][0].is_visible_in_tree() and g.island.built.fert80[0][0].is_visible_in_tree(),"Giant toadstool and fairy door")
+            verify(g.island.lamps.size()>=4,"Grove and glow path lamps")
+        if z=="muddyshore":
+            verify(g.island.built.aqua2.all(func(r):return not r[0].is_visible_in_tree()),"Old tyre removed")
+            verify(g.island.built.aqua30[0][0].is_visible_in_tree() and g.island.built.aqua43[0][0].is_visible_in_tree(),"Painted jetty")
+        if z=="lilypond":
+            verify(g.island.built.aqua15[0][0].is_visible_in_tree(),"Stone bridge built")
+            verify(g.island.splashes.size()>=24,"Pond fountain splashes")
+            verify(g.island.flags.size()>=15,"Swimming goldfish, koi and candle boats")
+        if z=="boatdock":
+            verify(g.island.built.aqua23[0][0].is_visible_in_tree(),"Harbor dock built")
+            verify(g.island.built.aqua78[0][0].get_parent()==g.island.built.aqua79[0][0].get_parent(),"Sailboat hull and mast share anchor")
+        if z=="gardengate":
+            verify(g.island.built.flower6.all(func(r):return not r[0].is_visible_in_tree()),"Broken pots removed")
+            verify(g.island.flags.size()>=9,"Orbiting bees on hives")
+        if z=="rosearch":
+            verify(g.island.built.flower4[0][0].is_visible_in_tree() and g.island.built.flower59[0][0].is_visible_in_tree(),"Rose arch and fairy lights")
+            verify(g.island.splashes.size()>=48,"Fountain spray active")
+        if z=="greenhouse":
+            verify(g.island.built.flower24[0][0].is_visible_in_tree() and g.island.built.flower23.any(func(r):return not r[1] and not r[0].is_visible_in_tree()),"Unboarded and glazed greenhouse")
         if z=="meadow":
             verify(g.island.critters.size()==5,"Flock remains after shearing")
             for animal in g.island.critters:

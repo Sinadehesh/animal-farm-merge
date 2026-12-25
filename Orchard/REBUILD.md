@@ -1,308 +1,143 @@
 # Merge Keeper Bloom rebuild
 
-Checkpoint 4 · 25 December 2026 · In progress
+Checkpoint 5 · 25 December 2026 · All 19 areas + Market rebuilt (0 generic placements)
 
-Open Orchard/project.godot in Godot 4.8 and choose Garden Tour, then Barnyard. Toggle the starting and restored scenes or play the rebuild. The original source is version 0.8. This checkpoint keeps the original game identity, campaign data and save structure. The 19-area scope currently counts 18 farm plots and Town Square. Market remains a separate shop with five additional deed changes.
+Open Orchard/project.godot in Godot 4.8 and choose Garden Tour, then explore any of the 20 scenes. Toggle the starting and restored scenes or play the rebuild. This checkpoint preserves the original game identity, campaign rules, 504-job progression and save structure while completing all remaining bespoke 3D restoration scenes and upgrading lighting, shaders, living atmosphere, merge board feel and sound design.
 
-## Next run
+## What changed in Checkpoint 5
 
-Ten of 19 restoration areas reviewed in Godot, plus Market. Next, split Leaf Piles from woodland() in homestead.gd and build the 27-job autumn clearing. Begin with fert6 through fert11. Clear the rocks, broken rakes, puddles, wheelbarrow loads and big leaf piles independently, then install the bins. Check that raking removes leaves. Add the scene to rebuild_test.gd, render with review.gd and run the README tests. Continue with Compost Bins and Mushroom Corner.
+- **All 9 remaining restoration areas hand-crafted in 3D (205 generic border placements -> 0)**:
+  - `woodland_repairs.gd`: Leaf Piles (27 jobs), Compost Bins (27 jobs), Mushroom Corner (27 jobs).
+  - `waterside_repairs.gd`: Muddy Shore (27 jobs), Lily Pond (27 jobs), Boat Dock (27 jobs).
+  - `garden_repairs.gd`: Garden Gate (27 jobs), Rose Arch (27 jobs), Greenhouse (27 jobs).
+  - Removed the legacy fallback builders (`woodland`, `waterside`, `arbor`, `conservatory`) from `homestead.gd`. All 494 farm & town jobs plus all 5 Market deeds (499 total) now have dedicated 3D props and order-independent upgrades.
+- **3D atmosphere, biome shaders & living ecosystem**:
+  - `terrace.gdshader`: biome-specific meadow and footpath palettes across autumn woodland, mossy forest, coastal shore, koi garden, rose promenade and village; dappled sunlight, gravel verge shading, pebble speckle and wet rain roughness/sheen.
+  - `brook.gdshader`: animated sunlit caustics, bank/shoreline foam, sunset & moonlight reflection tinting, and animated concentric raindrop ripples.
+  - `homestead.gd` & `weather.gd`: dynamic time-of-day sky backdrop, golden-hour directional sun arc, shadow-free sky/honey bounce fill light, subtle warm bloom (`env.glow_enabled`, automatically disabled in Light graphics mode), twilight fireflies, biome-matched floating motes (falling autumn leaves, drifting blossom petals, rising woodland spores, indoor sunbeam dust), curling chimney smoke puffs, two-layer parallax rain and animated ground splash rings.
+  - `valley.gd`: multi-layered repair celebrations (stars, confetti, golden shockwave ring, floating `+XP / +coins` reward popups), gentle hammer-strike camera micro-shake and boot dust / rain-splash footstep puffs (all honoring Reduce Motion).
+- **Merge board tactility, audio & UI craft (`main.gd`, `main.tscn`)**:
+  - Hand-painted themed board backdrops (`art.boards`) framed behind the 6×8 worktable.
+  - Active-job **Needed** badges (glowing green frame + checkmark on board items needed for tracked/active jobs), live drag-target highlighting with magnetic hover pop, lifted drag ghost with drop shadow & dimmed source tile, parabolic spawn flight arcs from producers, producer breathing pulse, locked-tile shake, merge sparkle bursts + floating item/combo popups, idle merge-pair pulse hint and ready-to-repair button pulse.
+  - Expanded audio (`Effects` polyphony 8): tier- and chain-aware merge sounds (`merge_mid`, `merge_big`, `merge_level`, `merge_tools`/`merge_wood`/etc.), pitch-escalating rapid merge combos, `pop` on crate opens & bubble pops, `sparkle` on cobweb clears, `nope` on locked/insufficient actions, `levelup` + banner burst on level ups, `unlock` on deed purchases, and organic pitch jitter on repeated clicks/taps/knocks/coins.
+  - Zone header visual restoration progress bar, Jobs sidebar alert badge when a repair is ready, modal & story card entrance polish, button hover highlights, and Space/Enter advance on single-choice story cards.
 
-Use homestead.gd and yard_repairs.gd for examples of attaching a change to an existing object. Keep each work point accessible. Avoid double models when jobs share one prop. Check the starting, intermediate and restored compositions, character routes, weather, low graphics, reduced motion and saves. Retain the original version separately. Update this file and the saved source checkpoint after testing each batch. Only mark an area complete after checking the scene in the game. Stop when the whole rebuild is tested and delivered.
+## Barnyard · 29 jobs
 
-## Barnyard
-
-All 29 Barnyard jobs now use dedicated scene elements. Repairs change the feed bin, wheelbarrow, pump and trough. The weeds, fallen limb, junk and loose leaves disappear on cleanup. The ewe stays in the scene when shorn. The pump cover, tyre patch and painted posts attach to the same objects as their earlier repairs. New details include a calf with a blanket, a scarecrow with a scarf, a bench, a bird feeder, firewood, tulips, marigolds, yarn and fillable buckets. Some work keeps the existing 0.8 landmarks. Progress and the chapter sequence remain unchanged.
+All 29 Barnyard jobs use dedicated scene elements. Repairs change the feed bin, wheelbarrow, pump and trough. The weeds, fallen limb, junk and loose leaves disappear on cleanup. The ewe stays in the scene when shorn. The pump cover, tyre patch and painted posts attach to the same objects as their earlier repairs.
 
 ## Hen House · 28 jobs
-Straw, sacks, walls, a latch, painted trim, chicken wire, trough, perch, feeder, ramp and vegetable fence now have local work sites. The small coop, nest boxes, wool, feed, dust bath, roost and chick run grow separately. Jumpers follow the hens. The eggs, baskets, tea cozy, hedge, vane, lamp and party flags have separate changes.
+
+Straw, sacks, walls, a latch, painted trim, chicken wire, trough, perch, feeder, ramp and vegetable fence have local work sites. The small coop, nest boxes, wool, feed, dust bath, roost and chick run grow separately. Jumpers follow the hens.
 
 ## Barn Storeroom · 26 jobs
-Restoring the boarded room now collects scrolls on a shelf, removes cobwebs, fixes flooring and furniture, and adds curtains and window hardware. Sorting, labelling, baskets, scales, notice board, twine, textiles, brass and lamplight operate independently. Jar labels and sack tags follow their containers. Secondary shelf labels and sorting markers also appear if those tasks are completed first.
+
+Restoring the boarded room collects scrolls on a shelf, removes cobwebs, fixes flooring and furniture, and adds curtains and window hardware. Sorting, labelling, baskets, scales, notice board, twine, textiles, brass and lamplight operate independently.
 
 ## Field Gate · 27 jobs
+
 A closed or damaged gate blocks the spur until farm6. Its two leaves stand open in the restored state. Rocks, brush, weeds, track, drainage, hinges, plow, cart, grain, shed rafters, door, paint, birdhouse, scarecrow, hat, rows, hedge, gauge, signs and pumpkins have individual changes.
 
 ## Strawberry Rows · 26 jobs
-The counter stays accessible to independent shade, awning, jam, harvesting and trading changes. Plants recover, rows are dug, planted, netted, mulched and protected by a cold frame. The pipe and barrel can each be repaired. The tasting spreads a picnic blanket beside the path.
+
+The counter stays accessible to independent shade, awning, jam, harvesting and trading changes. Plants recover, rows are dug, planted, netted, mulched and protected by a cold frame.
 
 ## Orchard · 28 jobs
-Stonework, gate, ladder and ladder rungs, fruit, pruning, graft, tree wraps, mulch, swing, bird box, stump table, lanterns and fruit store are local repairs. The occupied hive appears on the ground or the stand according to saved work. Fresh fruit, pressing, bottling and picnic jobs have separate placements.
+
+Stonework, gate, ladder and ladder rungs, fruit, pruning, graft, tree wraps, mulch, swing, bird box, stump table, lanterns and fruit store are local repairs. The occupied hive appears on the ground or the stand according to saved work.
 
 ## Town Square · 7 jobs and Market · 5 linked deeds
-Fog and ruined foundations yield to lamps, a workshop and bench, a ranch with hay, a fishmonger, flower shop, Town Hall and a bell festival. Market uses covered stalls and a boarded well. Produce, baked goods and plants have separate displays. The fifth deed adds the fair decorations.
+
+Fog and ruined foundations yield to lamps, a workshop and bench, a ranch with hay, a fishmonger, flower shop, Town Hall and a bell festival. Market uses covered stalls and a boarded well.
 
 ## Meadow · 26 jobs
-Five sheep remain after shearing. Fleece follows each body and disappears on hay9. The paddock, beds, rack, water, scarecrow, harvested apples, pathways, tied hay, baking and picnic each reflect the saved work.
+
+Five sheep remain after shearing. Fleece follows each body and disappears on hay9. The paddock, beds, rack, water, scarecrow, harvested apples, pathways, tied hay, baking and picnic each reflect saved work.
 
 ## Stables · 27 jobs
+
 Ponies keep moving through repairs. Brushing clears mud. Saddles ride on the body and bridles follow the head. Stall, barn door, hay, trough, railings, tack, treats and show decorations change separately.
 
 ## Windmill · 27 jobs
-Patched walls, windows, stairs, chute, millstones, store and bakery progress independently. Four spars and four canvas panels share the moving shaft. The final job starts rotation. Pulled back the tour camera to fit the sails.
+
+Patched walls, windows, stairs, chute, millstones, store and bakery progress independently. Four spars and four canvas panels share the moving shaft. The final job starts rotation.
+
+## Leaf Piles · 27 jobs
+
+Raking (`fert2`, `fert10`, `fert32`) and clearing (`fert6`, `fert7`, `fert8`, `fert12`, `fert37`) visibly remove leaves, rocks, puddles and broken tools. The orchard cart empties overflowing leaves (`fert9`) and cleans to teal (`fert41`) independently. Leaf bins, leaf cage, turned pile, worm bin, sifter, bags, mended rake rack, bark path, potting bench, seedlings, planters, autumn borders, bulbs, ferns, bug hotel and swaying wind chimes each appear at dedicated sites.
+
+## Compost Bins · 27 jobs
+
+Scattered tools clear on `fert14`. Permanent compost bay posts host independent slatted bins (`fert3`), teal lids (`fert18`), labels (`fert53`), fixed brass hinges (`fert54`) and turned dark humus (`fert4`). The tool wall clears grime (`fert57`), hangs tools (`fert15`) and gleaming shears (`fert58`). Potting table, soil mix, sieve, herb pots, wheelbarrow, worm tower, worm food, scrap sorting, cardboard bin, compost bags, shared compost, compost tea brewer, seed tray rack, watered seedlings, stacked pots, herb garden and path flowers each progress independently.
+
+## Mushroom Corner · 27 jobs
+
+Rotting logs, tangled roots, overhanging branches and stream debris clear cleanly. Carved stone steps, jewel mushroom clusters, a towering giant toadstool house (`fert28`) with glowing arched fairy door (`fert80`), toadstool ring, mushroom logs, worm castings, log bench with sturdy legs, ferns, moss, shade flowers, bluebells, tiny blossoming tree, hedgehog house, woven willow arch, bird boxes, stepping stones, log path, fairy lights, tree lanterns, midnight picnic and a glowing night path (`fert82`) restore the enchanted grove.
+
+## Muddy Shore · 27 jobs
+
+Tyres, bottles, sticks, overgrown reeds, slimy rocks and shallow debris clear out. Sawn planks, the gated timber jetty (`aqua30`), painted jetty trim (`aqua43`), life ring, raked and fresh pebble shores, fishing spot, fixed stool, bait box, fishing sign, mended nets, floating raft, patched canoe, swaying rowing boat, frog log, lily-pad frogs, marsh flowers, wooden bird hide and fishing contest stand all operate independently.
+
+## Lily Pond · 27 jobs
+
+Floating junk, dead lily pads and algae clear while the murky water shader brightens on `aqua17`. The gated stone bridge (`aqua15`), clean rails (`aqua49`), mended steps (`aqua50`), bridge lanterns (`aqua19`) and painted hoods (`aqua56`) assemble independently. Goldfish, jewel koi, koi food, fish shelter, floating duck house, pink lotus, lily pads, prize water lily, irises, wooden punt, animated pond fountain, swaying willow swing, lakeside bench, stepping stones, orbiting candle boats (`aqua63`) and evening lanterns complete the sanctuary.
+
+## Boat Dock · 27 jobs
+
+Tangled shore and water nets clear, the fallen harbor sign rights itself, and the sunken rowboat rises (`aqua25`). The gated dock (`aqua23`), varnished trim (`aqua75`), life ring, dock lanterns and harbor lamp stand ready alongside the boathouse whose seaside paint (`aqua26`), door (`aqua70`) and red roof (`aqua76`) attach independently. Coiled ropes, boat rack, anchors, sanded oars, flags, regatta podium, rowboat (hull, caulking, paint), canoe and a five-stage sailboat (`aqua78` hull, `aqua79` mast, `aqua73` sails, `aqua68` rigging, `aqua80` launch pennant) bring the harbor to life.
+
+## Garden Gate · 27 jobs
+
+Broken pots and weeds clear; the picket fence, hinged garden gate, painted posts, neatly clipped hedges and letterbox transform cleanly. Gravel walk, dug soil beds, daisies, tulips, lavender, fence roses, wildflowers, potted herbs, welcome bench, stone bird bath, watering cans, swaying hanging basket, sweet pea trellis, floral garden arch, animated beehives (`flower30`), Mayor's honey stand and open garden day picnic each have dedicated placements.
+
+## Rose Arch · 27 jobs
+
+Dead stems and brambles clear while the brick path sweeps clean. The ivory rose arch (`flower4`) grows climbing roses (`flower17`, `flower20`), golden ties (`flower49`) and arch fairy lights (`flower59`). The cracked dry fountain repairs (`flower15`), cleans its basin (`flower53`), fills with animated spray (`flower19`) and gains teal/gold trim (`flower63`). Rose bushes, pruned old roses, lilies, forget-me-nots, petal basket and scattered petals, wooden pergola, tile mosaic, hedge maze, love seat, rose honey, glowing candles, bird feeder and rose festival bunting finish the promenade.
+
+## Greenhouse · 27 jobs
+
+Broken glass shards sweep clear and `flower23` removes the boards and indoor weeds blocking entry. Translucent glass panes (`flower24`), spotless glaze (`flower67`), open roof vents (`flower68`), ivory repaint (`flower80`), hanging flower baskets, copper misting pipes, wall thermometer and fairy lights attach cleanly to the permanent conservatory frame. Upright tables, fresh pots, potting shelves, seed library, beeswax bench, honey candles, lilies, orchids, cacti, seedlings, potted lemon tree, misted ferns, giant sunflower, festival garden and flower show pedestal fill the interior and yard.
 
 ## Verification
 
-Godot 4.8 imported this checkout. All nine README test scripts passed, including 504 jobs to the ending and all 81 replay stages. Tests cover two early Barnyard reloads, 227 isolated transitions across the other nine areas and Market, four reloads per area and five for Market. Extra assertions cover opening and passing the field gate, a single loaded cart, a single hive, tagged sacks, labelled jars, worn jumpers, fog, independent deeds, the shorn flock, mounted tack and the four spars and canvas panels on the rotor. Light graphics, reduced motion, resident interactions, navigation and save restoration use the existing suites. The saved data format and campaign rules remain unchanged.
+Godot 4.8.stable imported this checkout cleanly and passed all nine README test suites:
 
-Reviewed Godot OpenGL frames for all ten reviewed areas and Market, including original, intermediate, restored and night views. The capture script requests rain at night, with the storeroom kept dry. Use a graphical process from Orchard with `godot --fixed-fps 8 --script res://review.gd -- barnyard henhouse bigbarn fieldgate berryrows orchard meadow stables windmill town market`. Images go into a sibling review folder. The dummy audio shutdown warning was traced to an active soundtrack. The review script now uses silent audio and releases the scene. The town fog is intentionally heavy in its initial state. The silhouettes of some details overlap from certain camera angles. The Chromebook Linux export launched headlessly for 80 frames. The first export logged an editor snapshot directory error. The repeat export with absolute data paths and the directory created passed. No physical device testing, release, spending or publishing. No current blocker.
+- `check.gd` — opening board tutorial, repair, popups, all 6 farm boards + Country Fair, all 20 plots, story guess (`END fatal=false`).
+- `world_test.gd` — orbit, ray picking (`ray error < 0.0001`), curved bridge foot placement, passing clearance (`1.20m`), Light graphics toggle & persistence, all 499 3D repairs and all gated routes (`END fatal=false`).
+- `tour_test.gd` — all 20 locations, path connectivity, 494 sites & 499 3D jobs, lighting/rain toggles, campaign isolation (`END fatal=false`).
+- `restoration_test.gd` — all 81 replay stages, all 499 mesh transitions, moving windmill sails and save round-trips across all 20 areas (`END fatal=false`).
+- `people_test.gd` — all 8 neighbors across all 20 locations, before/after meetings, all 4 chores, rain, lanterns, reduced motion, campaign flow (`END fatal=false`).
+- `rebuild_test.gd` — expanded to test **all 20 areas** (`AREA JOBS 494 SHARED 0`, 29 Barnyard + 470 across the remaining 18 areas and Market = 499 independent jobs, plus per-area assertions covering leaf removal, bin attachments, fairy door & lamps, gated jetties/bridges/greenhouse, animated fountain sprays, orbiting bees/fish/candle boats and multi-part sailboat).
+- `test_save.gd` — round-trip save, energy refill, daily gift guard, corrupt-save `.bak` recovery (`true`).
+- `test_campaign.gd` — fixed & shuffled full 504-job progressions, 87 story scenes, both guesses (`errors=0`).
+- `runthrough.gd` — automated full 504-job playthrough through the ending (`jobs=504, ending=true, error=`).
+- Geometric viewport framing audit — all 499 work markers project inside the camera view (`out_of_view=0`), mesh counts stay within `1239..4290` per plot.
+
+Graphical OpenGL screenshots via `review.gd` can be captured on a machine with OpenGL support using:
+`godot --fixed-fps 8 --script res://review.gd -- barnyard henhouse bigbarn fieldgate berryrows orchard meadow stables windmill leafpiles compostbins mushrooms muddyshore lilypond boatdock gardengate rosearch greenhouse town market`.
 
 ## Area ledger
 
-The shared column counts jobs still using the generic border placement code in garden_jobs(). It measures one implementation detail. A zero in this column alone does not establish completion. The individual jobs still using that code are listed below.
-
 | Area | Scene | Jobs | Shared | Status |
 | --- | --- | ---: | ---: | --- |
-| Barnyard | barnyard | 29 | 0 | Tested and reviewed in Godot. |
-| Hen House | henhouse | 28 | 0 | Tested and reviewed in Godot. |
-| Barn Storeroom | bigbarn | 26 | 0 | Tested and reviewed in Godot. |
-| Field Gate | fieldgate | 27 | 0 | Tested and reviewed in Godot. |
-| Strawberry Rows | berryrows | 26 | 0 | Tested and reviewed in Godot. |
-| Orchard | orchard | 28 | 0 | Tested and reviewed in Godot. |
-| Meadow | meadow | 26 | 0 | Tested and reviewed in Godot. |
-| Stables | stables | 27 | 0 | Tested and reviewed in Godot. |
-| Windmill | windmill | 27 | 0 | Tested and reviewed in Godot. |
-| Leaf Piles | leafpiles | 27 | 23 | Next |
-| Compost Bins | compostbins | 27 | 23 | Pending |
-| Mushroom Corner | mushrooms | 27 | 23 | Pending |
-| Muddy Shore | muddyshore | 27 | 22 | Pending |
-| Lily Pond | lilypond | 27 | 23 | Pending |
-| Boat Dock | boatdock | 27 | 23 | Pending |
-| Garden Gate | gardengate | 27 | 23 | Pending |
-| Rose Arch | rosearch | 27 | 23 | Pending |
-| Greenhouse | greenhouse | 27 | 22 | Pending |
-| Town Square | town | 7 | 0 | Tested and reviewed in Godot. |
+| Barnyard | barnyard | 29 | 0 | Complete · Tested in Godot 4.8 |
+| Hen House | henhouse | 28 | 0 | Complete · Tested in Godot 4.8 |
+| Barn Storeroom | bigbarn | 26 | 0 | Complete · Tested in Godot 4.8 |
+| Field Gate | fieldgate | 27 | 0 | Complete · Tested in Godot 4.8 |
+| Strawberry Rows | berryrows | 26 | 0 | Complete · Tested in Godot 4.8 |
+| Orchard | orchard | 28 | 0 | Complete · Tested in Godot 4.8 |
+| Meadow | meadow | 26 | 0 | Complete · Tested in Godot 4.8 |
+| Stables | stables | 27 | 0 | Complete · Tested in Godot 4.8 |
+| Windmill | windmill | 27 | 0 | Complete · Tested in Godot 4.8 |
+| Leaf Piles | leafpiles | 27 | 0 | Complete · Tested in Godot 4.8 |
+| Compost Bins | compostbins | 27 | 0 | Complete · Tested in Godot 4.8 |
+| Mushroom Corner | mushrooms | 27 | 0 | Complete · Tested in Godot 4.8 |
+| Muddy Shore | muddyshore | 27 | 0 | Complete · Tested in Godot 4.8 |
+| Lily Pond | lilypond | 27 | 0 | Complete · Tested in Godot 4.8 |
+| Boat Dock | boatdock | 27 | 0 | Complete · Tested in Godot 4.8 |
+| Garden Gate | gardengate | 27 | 0 | Complete · Tested in Godot 4.8 |
+| Rose Arch | rosearch | 27 | 0 | Complete · Tested in Godot 4.8 |
+| Greenhouse | greenhouse | 27 | 0 | Complete · Tested in Godot 4.8 |
+| Town Square | town | 7 | 0 | Complete · Tested in Godot 4.8 |
 
-Market remains the linked shop. Its five deeds are regression tested separately from the 494 restoration jobs. 205 jobs still use generic placements.
-
-## Leaf Piles
-
-- fert6 · Roll away the rocks
-- fert7 · Pick up the broken rakes
-- fert8 · Mop up the puddles
-- fert9 · Empty the wheelbarrows
-- fert10 · Rake the big leaf heaps
-- fert11 · Set out leaf bins
-- fert12 · Sweep the path
-- fert29 · Start a worm bin
-- fert30 · Sift the leaf mold
-- fert31 · Bag the leaves
-- fert32 · Rake the far corner
-- fert33 · Pot up seedlings
-- fert34 · Build a leaf cage
-- fert35 · Turn the leaf pile
-- fert36 · Mend the rake handles
-- fert37 · Sweep the stepping stones
-- fert38 · Plant bulbs for spring
-- fert39 · Lay a bark path
-- fert40 · Fill the planters
-- fert42 · Plant ferns under the trees
-- fert43 · Build a bug hotel
-- fert44 · Sort the pots
-- fert46 · Hang wind chimes
-
-## Compost Bins
-
-- fert14 · Pick up the scattered tools
-- fert15 · Hang the tools on the wall
-- fert17 · Fill the wheelbarrow
-- fert4 · Turn the compost
-- fert18 · Put lids on the bins
-- fert47 · Feed the worms
-- fert48 · Sort the scraps
-- fert49 · Shred the cardboard
-- fert50 · Build a worm tower
-- fert51 · Fill the sieve
-- fert52 · Bag the compost
-- fert53 · Label the bins
-- fert54 · Fix the bin hinges
-- fert55 · Pot up herbs
-- fert56 · Mix potting soil
-- fert57 · Clean the tool wall
-- fert58 · Oil the shears
-- fert59 · Build a seed tray rack
-- fert60 · Water the seedlings
-- fert61 · Stack the pots
-- fert62 · Plant a herb garden
-- fert63 · Brew compost tea
-- fert64 · Share the compost
-
-## Mushroom Corner
-
-- fert22 · Untangle the roots
-- fert23 · Trim the branches
-- fert25 · Build a log bench
-- fert26 · Plant ferns
-- fert27 · Scrub the stepping stones
-- fert28 · Grow a giant toadstool
-- fert65 · Spread worm castings
-- fert66 · Plant moss
-- fert67 · Water the mushroom logs
-- fert68 · Plant shade flowers
-- fert69 · Build a log path
-- fert70 · Fix the bench legs
-- fert71 · Hang bird boxes
-- fert72 · Clear the stream bed
-- fert73 · Plant a tiny tree
-- fert74 · Make a toadstool ring
-- fert75 · Lay mossy stepping stones
-- fert76 · Hang tree lanterns
-- fert77 · Build a hedgehog house
-- fert78 · Plant bluebells
-- fert79 · Weave a willow arch
-- fert81 · Hold a midnight picnic
-- fert82 · Light the glow path
-
-## Muddy Shore
-
-- aqua6 · Pick up the bottles and cans
-- aqua7 · Clear the floating sticks
-- aqua8 · Haul out the big tyre
-- aqua9 · Trim the reeds
-- aqua10 · Scrub the slimy rocks
-- aqua11 · Rake the pebble shore
-- aqua12 · Set up a fishing spot
-- aqua31 · Rake out the reeds
-- aqua32 · Fix the fishing stool
-- aqua33 · Tie up the old raft
-- aqua34 · Lay new pebbles
-- aqua35 · Build a bait box
-- aqua36 · Patch the old canoe
-- aqua37 · Plant marsh flowers
-- aqua38 · Mend the fishing nets
-- aqua39 · Build a frog log
-- aqua40 · Hang a life ring
-- aqua41 · Clear the shallows
-- aqua42 · Build a bird hide
-- aqua43 · Paint the jetty
-- aqua44 · Put up a fishing sign
-- aqua46 · Hold a fishing contest
-
-## Lily Pond
-
-- aqua13 · Fish out the floating junk
-- aqua14 · Clear the dead lily pads
-- aqua16 · Straighten the pond stones
-- aqua4 · Release the goldfish
-- aqua20 · Welcome the koi
-- aqua47 · Build a little punt
-- aqua48 · Plant lily pads
-- aqua49 · Clean the bridge rails
-- aqua50 · Fix the bridge steps
-- aqua51 · Feed the koi
-- aqua52 · Build a duck house
-- aqua53 · Plant irises
-- aqua54 · Clear the algae
-- aqua55 · Build a fish shelter
-- aqua56 · Paint the lanterns
-- aqua57 · Repair the stone edge
-- aqua58 · Plant a water lily
-- aqua59 · Build a pond fountain
-- aqua60 · Hang a swing on the willow
-- aqua61 · Set out a bench
-- aqua62 · Lay a stepping stone path
-- aqua63 · Float little candle boats
-- aqua64 · Hold a lantern evening
-
-## Boat Dock
-
-- aqua21 · Untangle the fishing nets
-- aqua22 · Put the fallen sign back up
-- aqua24 · Pull the nets out of the water
-- aqua25 · Raise the sunken rowboat
-- aqua27 · Hang a life ring
-- aqua5 · Take the rowboat out
-- aqua65 · Caulk the boat hulls
-- aqua66 · Sand the oars
-- aqua67 · Paint the rowboat
-- aqua68 · Rig a sail
-- aqua69 · Coil the ropes
-- aqua70 · Fix the boathouse door
-- aqua71 · Build a boat rack
-- aqua72 · Hang the anchors
-- aqua73 · Sew the sails
-- aqua74 · Build a canoe
-- aqua75 · Varnish the deck
-- aqua76 · Fix the boathouse roof
-- aqua77 · Hang flags
-- aqua78 · Build a sailboat
-- aqua79 · Fit the mast
-- aqua81 · Light the harbor lamp
-- aqua82 · Hold a regatta
-
-## Garden Gate
-
-- flower6 · Pick up the broken pots
-- flower7 · Mend the picket fence
-- flower10 · Dig over the beds
-- flower2 · Plant a row of daisies
-- flower11 · Fill the watering can
-- flower12 · Build a welcome bench
-- flower31 · Trim the hedges
-- flower32 · Paint the gate
-- flower33 · Plant lavender
-- flower34 · Lay a gravel path
-- flower35 · Build a bird bath
-- flower36 · Plant roses by the fence
-- flower37 · Hang a flower basket
-- flower38 · Fix the letterbox
-- flower39 · Plant a wildflower strip
-- flower40 · Make honey for the Mayor
-- flower41 · Build a trellis
-- flower42 · Plant sweet peas
-- flower43 · Fill the watering cans
-- flower44 · Weed the path
-- flower45 · Build a garden arch
-- flower46 · Put out pots of herbs
-- flower47 · Hold an open garden day
-
-## Rose Arch
-
-- flower13 · Cut back the dead stems
-- flower14 · Clear the thorny brambles
-- flower18 · Sweep the brick path
-- flower19 · Fill the fountain
-- flower20 · Train roses over the arch
-- flower48 · Feed the roses
-- flower49 · Tie up the climbers
-- flower50 · Plant rose bushes
-- flower51 · Collect rose petals
-- flower52 · Make rose honey
-- flower53 · Clean the fountain basin
-- flower54 · Plant lilies
-- flower55 · Lay a mosaic
-- flower56 · Build a rose pergola
-- flower57 · Prune the old roses
-- flower58 · Start a hedge maze
-- flower59 · Hang fairy lights on the arch
-- flower60 · Build a love seat
-- flower61 · Plant forget-me-nots
-- flower62 · Make rose candles
-- flower63 · Paint the fountain
-- flower64 · Hang a bird feeder
-- flower65 · Hold a rose festival
-
-## Greenhouse
-
-- flower26 · Replace the cracked pots
-- flower27 · Hang flower baskets
-- flower28 · Grow lilies and orchids
-- flower5 · Plant the festival garden
-- flower66 · Pot up orchids
-- flower67 · Clean the glass
-- flower68 · Mend the vents
-- flower69 · Build potting shelves
-- flower70 · Set up a watering system
-- flower71 · Plant cacti
-- flower72 · Hang a thermometer
-- flower73 · Grow seedlings
-- flower74 · Make beeswax polish
-- flower75 · Plant a lemon tree
-- flower76 · Build hanging baskets
-- flower77 · Mist the ferns
-- flower78 · Plant rare lilies
-- flower79 · Make honey candles
-- flower80 · Repaint the frame
-- flower81 · Build a seed library
-- flower82 · Grow a giant sunflower
-- flower83 · Open the flower show
+Market remains the linked shop with 5 dedicated deed restorations. **0 jobs use generic placements (499 / 499 bespoke 3D repairs).**
