@@ -1,6 +1,7 @@
 extends RefCounted
 ## Rules and serializable progress. Art and text stay in campaign.json.
-var SAVE = "user://sunnyvale-1.json"
+const DEFAULT_SAVE = "user://sunnyvale-1.json"
+var SAVE = DEFAULT_SAVE
 const CAP = 100
 var db = JSON.parse_string(FileAccess.get_file_as_string("res://campaign.json"))
 var s: Dictionary
@@ -82,7 +83,8 @@ func tick():
         s.daystats = {}
         s.claims = 0
         s.deals = []
-    var season = floori((day-4)/28.0)
+    # Seasons follow the first game's Season Pass calendar, so a pass bought there runs its full 28 days.
+    var season = floori((day-20458)/28.0)
     if s.season != season:
         s.season = season
         s.points = 0
@@ -430,10 +432,14 @@ func gift():
     s.gift=s.day
     reward(db.awards[int(s.streak)-1])
     s.crates.append("piggy")
+const SKIP_TOKENS=[1,2,4,8]
+const UNLIMITED_MINUTES=[5,10,20]
 func chest():
     if not s.crates.size() or s.land=="fair":return
     var k=s.crates[0]
-    if k.begins_with("part"):
+    if k is Dictionary:
+        if not open_carried(k):return
+    elif k.begins_with("part"):
         var j=grid().find(null)
         if j<0:
             notices.append("Make room on the board first.")
@@ -449,6 +455,42 @@ func chest():
         record("chestDrops",n)
         notices.append("Collected %d drops"%n)
     s.crates.pop_front()
+
+## Things brought over from the first game that this game keeps in the Reward box:
+## items waiting for room on their board, chests, piggy banks and boosters.
+func open_carried(k)->bool:
+    if k.has("cell"):
+        var land=k.get("land","barn")
+        if not s.grid.has(land):land="barn"
+        var j=s.grid[land].find(null)
+        if j<0:
+            notices.append("Make room on the %s board first."%db.areas[land].name)
+            return false
+        s.grid[land][j]=k.cell
+        notices.append("Sent to the %s board"%db.areas[land].name)
+    elif k.has("chest"):
+        var n=int(k.get("drops",5))
+        var got=preload("res://legacy.gd").roll(db.tools,k)
+        s.money+=got.money
+        s.energy+=got.energy
+        s.gems+=got.gems
+        s.crates.append_array(got.crates)
+        record("collected",n)
+        record("chestDrops",n)
+        notices.append("Collected %d drops"%n)
+    elif k.has("boost"):
+        var level=int(k.get("level",1))
+        match k.boost:
+            "skip":
+                s.skip+=SKIP_TOKENS[clampi(level,1,4)-1]
+                notices.append("Time skips added")
+            "charger":
+                s.boost=max(s.boost,now())+300*clampi(level,1,4)
+                notices.append("Producers are ready right away for a while")
+            "unlimited":
+                s.unlimited=max(s.unlimited,now())+60*UNLIMITED_MINUTES[clampi(level,1,3)-1]
+                notices.append("Free taps for a while")
+    return true
 
 func valid_save(obj):
     if not (obj is Dictionary and obj.get("schema")==1 and obj.get("grid") is Dictionary and obj.get("done") is Dictionary):return false

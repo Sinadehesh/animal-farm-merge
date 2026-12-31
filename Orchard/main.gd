@@ -61,7 +61,21 @@ var return_overlay=""
 var replaying=false
 var replay_left=0.0
 
+const Carry=preload("res://carryover.gd")
+var carried=""
 func _ready():
+    if not test_mode and Carry.needed():
+        var wait=Label.new()
+        wait.text="Bringing your farm over…"
+        wait.position=Vector2(0,360)
+        wait.size=Vector2(1280,80)
+        wait.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+        wait.add_theme_font_size_override("font_size",30)
+        top_layer.add_child(wait)
+        var carry=Carry.new()
+        await carry.run(get_tree(),Rules.DEFAULT_SAVE)
+        carried=carry.outcome
+        wait.queue_free()
     m=Rules.new(not test_mode)
     db=m.db
     s=m.s
@@ -1378,10 +1392,8 @@ func gifts(p):
         var index=int(s.streak)%7 if available else int(s.streak)-1
         line_item(row(p,0),art.ui.daily,"Day %d"%[index+1],reward_label(db.awards[index])+" + Piggy bank","Claim" if available else "Tomorrow",claim.bind("daily") if available else Callable(),"green" if available else "grey")
         var k=s.crates[0] if s.crates.size() else ""
-        var frame=art.ui.gift
-        if k.begins_with("part"):frame=art.producers.barn[0]
-        elif k:frame=art.special[k if k=="piggy" else "chest_"+k][0]
-        line_item(row(p,1),frame,"Reward box    •    %d waiting"%s.crates.size(),k.capitalize() if k else "Earn chests by doing jobs.","Open" if k else "Empty",claim.bind("chest") if k else Callable(),"green" if k else "grey")
+        var look=crate_look(k)
+        line_item(row(p,1),look[0],"Reward box    •    %d waiting"%s.crates.size(),look[1],"Open" if k else "Empty",claim.bind("chest") if k else Callable(),"green" if k else "grey")
         line_item(row(p,2),art.ui.jar,"Gem jar   •   %d / 200"%s.jar,"Fill the jar by merging and repairing.","Collect 10 gems" if s.jar>=200 else "Filling",claim.bind("jar") if s.jar>=200 else Callable(),"orange" if s.jar>=200 else "grey")
         line_item(row(p,3),art.ui.energy,"Next refill",seconds(120-(m.now()-int(s.clock))) if s.energy<100 else "Energy is full","Market",open.bind("market",1),"blue")
         line_item(row(p,4),art.ui.trophy,"Country Fair","Enter the weekly contest from level 7.","Boards",open.bind("boards"),"orange")
@@ -1406,6 +1418,22 @@ func gifts(p):
             var ok=i==0 and s.points>=pts
             line_item(row(p,i,237),art.ui.gift,"Stage %d   •   %d points"%[j+1,pts],reward_label(db["pass"][j][0]),"Claim" if ok else "Locked",claim.bind("pass") if ok else Callable(),"green" if ok else "grey")
         if s.paid>=db["pass"].size():text(p,"Season complete!",60,255,912,90,28,GREEN,true,true)
+## The picture and words for the first thing in the Reward box.
+func crate_look(k):
+    if k is Dictionary:
+        if k.has("cell"):return [icon(k.cell,k.get("land","barn")),title_of(k.cell,k.get("land","barn"))]
+        if k.has("chest"):
+            var lv=int(k.get("level",1))-1
+            var frames=art.special.piggy if k.chest=="piggy" else art.special["chest_"+k.chest]
+            var label="Piggy bank" if k.chest=="piggy" else k.chest.capitalize()+" chest"
+            return [frames[clampi(lv,0,frames.size()-1)],"%s   •   %d drops"%[label,int(k.get("drops",5))]]
+        if k.has("boost"):
+            var frames=art.special[k.boost]
+            var label={"skip":"Time skip","charger":"Time charger","unlimited":"Free taps"}.get(k.boost,"Booster")
+            return [frames[clampi(int(k.get("level",1))-1,0,frames.size()-1)],label]
+    if not k:return [art.ui.gift,"Earn chests by doing jobs."]
+    if k.begins_with("part"):return [art.producers.barn[0],k.capitalize()]
+    return [art.special[k if k=="piggy" else "chest_"+k][0],k.capitalize()]
 func daily_goals():
     var available=db.missions.filter(func(g):return g.get("level",1)<=s.level)
     var index=int(s.day)%available.size()
