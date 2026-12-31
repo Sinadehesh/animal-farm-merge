@@ -62,7 +62,15 @@ var replaying=false
 var replay_left=0.0
 
 const Carry=preload("res://carryover.gd")
+const Native=preload("res://native.gd")
+const Sales=preload("res://sales.gd")
+const Tracker=preload("res://tracker.gd")
+const Upkeep=preload("res://upkeep.gd")
 var carried=""
+var native
+var sales
+var tracker
+var upkeep
 func _ready():
     if not test_mode and Carry.needed():
         var wait=Label.new()
@@ -79,6 +87,19 @@ func _ready():
     m=Rules.new(not test_mode)
     db=m.db
     s=m.s
+    native=Native.new()
+    add_child(native)
+    tracker=Tracker.new(self,native)
+    add_child(tracker)
+    tracker.start()
+    sales=Sales.new(self,native)
+    add_child(sales)
+    sales.start()
+    upkeep=Upkeep.new(self,native)
+    add_child(upkeep)
+    upkeep.start()
+    native.ads_start(OS.is_debug_build())
+    if s.done.is_empty() and s.stats.get("taps",0)==0:track("tutorial_begin")
     art=db.art.duplicate(true)
     for id in RESIDENTS:art.portraits[id]="cast/"+id+".webp"
     bold=FontVariation.new()
@@ -96,10 +117,13 @@ func _notification(what):
     if not m:return
     if what in [NOTIFICATION_WM_CLOSE_REQUEST,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_OUT]:
         m.save()
+        if what!=NOTIFICATION_WM_CLOSE_REQUEST:upkeep.away()
         if what==NOTIFICATION_WM_CLOSE_REQUEST:leave()
         elif what==NOTIFICATION_APPLICATION_PAUSED:$Music.stream_paused=true
     elif what==NOTIFICATION_APPLICATION_RESUMED:
         $Music.stream_paused=false
+        upkeep.back()
+        upkeep.check_update()
         m.tick()
         chosen=-1
         draw_all()
@@ -123,6 +147,19 @@ func _process(delta):
         tick_left=1
         var old_day=s.day
         m.tick()
+        sales.tick()
+        if DisplayServer.window_is_focused():s.played=int(s.get("played",0))+1
+        for e in m.events:track(e[0],e[1])
+        m.events=[]
+        if m.happy:
+            m.happy=false
+            upkeep.happy()
+        upkeep.tick()
+        if m.paid:
+            sales.offer_double(m.paid.place,m.paid.reward)
+            m.paid={}
+            draw_all()
+        elif refs.has("double") and not sales.double_ready():draw_all()
         if old_day!=s.day and not garden.busy:
             chosen=-1
             if overlay=="gifts":page=0
@@ -240,6 +277,7 @@ func toast(words):
     toast_box.mouse_filter=Control.MOUSE_FILTER_IGNORE
     text(toast_box,words,12,0,642,48,20,Color.WHITE,true,true)
 func open(which,pg=0):
+    if which=="market" and pg==3 and not (overlay=="market" and page==3):track("shop_open",{"level":int(s.level)})
     overlay=which
     page=pg
     drag=-1
@@ -267,6 +305,7 @@ func change():
     m.save()
     draw_all()
 func draw_all():
+    if overlay=="story" and s.queue.is_empty():overlay=""
     refs={}
     cooldown_labels={}
     slots=[]
@@ -333,12 +372,15 @@ func header():
         l.add_theme_color_override("font_outline_color",INK)
         if v[1]=="gifts" and (s.gift!=s.day or s.crates.size()):
             pic(b,art.kit.badge_alert,54,-6,32,32)
+    if sales.double_ready():refs.double=btn(hud,"Double it!",110,150,236,60,take_double,"green",20,art.ui.ad)
     if split:
         btn(hud,"Settings",112,94,152,52,open.bind("settings"),"blue",18)
         btn(hud,"Orders",280,94,140,52,open.bind("orders"),"green",18)
-        btn(hud,"Bag %d/%d"%[s.bag.size(),s.slots],436,94,165,52,open.bind("bag"),"orange",18,art.ui.inventory)
+        btn(hud,"Bag %d/%d"%[s.bag.size(),sales.bag_slots()],436,94,165,52,open.bind("bag"),"orange",18,art.ui.inventory)
+        if sales.open_offers().size():btn(hud,"Offer",612,94,116,52,open.bind("market",3),"green",17,art.ui.offer)
     else:
         lens()
+        if sales.open_offers().size():btn(hud,"Offers",1086,305,166,56,open.bind("market",3),"green",19,art.ui.offer)
         btn(hud,"Orders",1086,107,166,63,open.bind("orders"),"orange",20,art.ui.coin)
 
 func marker():
@@ -546,14 +588,21 @@ func worktable():
     if x.has("until"):label+="  •  Resting"
     text(base,label,17,710,243,76,19,INK,false,true,true)
     if x.has("until"):
-        btn(base,"Skip • "+("1 token" if s.skip else "2 gems"),263,722,252,58,use_selected,"green",19)
+        if sales.ad_ready():
+            btn(base,"Skip • "+("1 token" if s.skip else "2 gems"),263,722,136,58,use_selected,"green",17)
+            btn(base,"Video",403,722,112,58,watch_recharge.bind(chosen),"blue",17,art.ui.ad)
+        else:btn(base,"Skip • "+("1 token" if s.skip else "2 gems"),263,722,252,58,use_selected,"green",19)
     elif x.get("web",false):
         btn(base,"Dust • 5 gems",263,722,252,58,use_selected,"blue",19)
     elif x.has("bubble"):
-        btn(base,"Pop • %d"%bubble_price(x),255,722,136,57,use_selected,"green",18)
+        if x.get("ad",false) and sales.ad_ready():btn(base,"Free",255,722,136,57,watch_bubble.bind(chosen),"green",18,art.ui.ad)
+        else:btn(base,"Pop • %d"%bubble_price(x),255,722,136,57,use_selected,"green",18)
         btn(base,"Sell",395,722,121,57,sell,"orange",18)
     elif m.producer(x):
-        btn(base,"Make",268,722,245,58,produce.bind(chosen),"green",19)
+        var strength=int(s.mode) if s.level>=10 and s.land!="fair" else 1
+        if s.energy<strength and s.unlimited<=m.now() and sales.ad_ready():
+            btn(base,"+%d energy"%Sales.AD_ENERGY,263,722,252,58,watch_energy,"green",18,art.ui.ad)
+        else:btn(base,"Make",268,722,245,58,produce.bind(chosen),"green",19)
     elif m.special(x)=="box":text(base,"Merge next to this crate.",219,713,294,74,18,HONEY,true,true,true)
     elif m.sale(chosen)>0:
         btn(base,"Store",241,722,113,57,store_item,"blue",18)
@@ -571,11 +620,12 @@ func use_selected():
     elif x.has("until") or x.has("bubble") or x.get("web",false):
         var price=bubble_price(x) if x.has("bubble") else (5 if x.get("web",false) else 2)
         if s.gems<price:
-            toast("You need more gems.")
+            short_gems(price)
             return
         s.gems-=price
+        track("gems_"+("bubble" if x.has("bubble") else ("cobweb" if x.get("web",false) else "recharge")),{"value":price,"level":int(s.level)})
         if x.has("web"):m.record("webs")
-        for key in ["web","bubble","until","left"]:x.erase(key)
+        for key in ["web","bubble","ad","until","left"]:x.erase(key)
     elif m.special(x) in ["coin","xp","gem","energy"]:
         var amt=int(pow(2,x.level-1))
         if x.type=="xp":m.experience(amt)
@@ -591,7 +641,7 @@ func sell():
     chosen=-1
     change()
 func store_item():
-    if s.bag.size()>=s.slots:
+    if s.bag.size()>=sales.bag_slots():
         open("bag")
         return
     if s.land=="fair":
@@ -625,6 +675,7 @@ func produce(i):
         chosen=i
         toast(issue)
         draw_all()
+        if issue.begins_with("Out of energy"):upkeep.offer("energy")
         return
     sound("tap")
     save_pending=true
@@ -748,6 +799,9 @@ func _unhandled_input(e):
         garden.neighborhood.cancel()
         garden.end_help()
         garden.travel(garden.clara,snapped)
+func take_double():
+    sales.take_double()
+    draw_all()
 func change_view():
     if garden.inspect:garden.reset_view()
     else:
@@ -769,6 +823,9 @@ func popup():
     if overlay=="story":
         story_card()
         return
+    if overlay=="remind":
+        remind_card()
+        return
     var names={"map":"Sunnyvale","jobs":"Restoration jobs","market":"Marigold’s Market","journal":"The Lost Golden Bell","gifts":"Rewards","bag":"Inventory","orders":"Town orders","settings":"Settings","boards":"Choose a board","recipe":"How to make it"}
     var panel=box(modal,124,39,1032,722)
     text(panel,names[overlay],34,15,842,61,33,INK,false,true)
@@ -784,6 +841,15 @@ func popup():
         "bag":bag(panel)
         "boards":boards(panel)
         "recipe":recipe(panel)
+func remind_card():
+    var p=box(modal,300,170,680,440)
+    pic(p,art.portraits.mayor,24,24,180,200)
+    text(p,"Reminders",226,24,420,56,32,INK,false,true)
+    text(p,"“%s”"%Upkeep.ASK_LINES.get(upkeep.ask_why,Upkeep.ASK_LINES.map),226,84,420,110,23,INK,false,false,true)
+    text(p,"— "+CAST.mayor,226,194,420,36,19,HONEY,false,true)
+    text(p,"Only a few. You can turn them off in Settings.",40,248,600,50,19,HONEY,true)
+    btn(p,"Yes, remind me!",60,318,300,80,upkeep.answer.bind(true),"green",22)
+    btn(p,"No thanks",380,318,240,80,upkeep.answer.bind(false),"blue",22)
 func story_card():
     var line=s.queue.front()
     var who=line[0]
@@ -838,6 +904,7 @@ func story_card():
         anim.tween_property(p,"position:y",472,.15)
 func skip_intro():
     s.queue=[]
+    track("intro_skipped")
     advance(0)
 func advance(i):
     if not s.queue.is_empty():
@@ -847,7 +914,10 @@ func advance(i):
         m.answer(i)
     if s.queue.is_empty():
         overlay=""
-        if s.done.is_empty():split=true
+        if s.done.is_empty():
+            split=true
+            if not s.get("intro_seen",false):track("intro_watched")
+        s.intro_seen=true
     change()
 func tabs(p,items):
     var w=974.0/items.size()
@@ -1250,8 +1320,10 @@ func reward_label(v):
     if v.has("item"):parts.append("5 min "+("fast producers" if v.item.type=="charger" else "free energy"))
     return "  +  ".join(parts)
 func market(p):
-    tabs(p,["Land deeds","Supplies","Daily deals"])
-    if page==0:
+    tabs(p,["Land deeds","Supplies","Daily deals","Gems"])
+    if page==3:
+        gem_shop(p)
+    elif page==0:
         var tip="Need more room? Pick a deed."
         for pair in db.shop:
             if s.done.has(pair[0]):
@@ -1288,25 +1360,104 @@ func market(p):
             var bought=i in s.deals
             var n={"item":l,"tier":tier}
             line_item(row(p,i),need_icon(n),need_name(n),db.areas[l].name,"Sold" if bought else "%d coins"%price,deal.bind(l,i,price) if not bought else Callable(),"grey" if bought else "green")
-        line_item(row(p,4),art.ui.gift,"Wishing well","One free wish each day.","Make a wish" if s.well!=s.day else "Tomorrow",wish if s.well!=s.day else Callable(),"orange")
+        if s.well!=s.day:line_item(row(p,4),art.ui.gift,"Wishing well","One free wish each day.","Make a wish",wish,"orange")
+        elif sales.ad_ready():line_item(row(p,4),art.ui.gift,"Wishing well","Watch a short video for another wish.","Wish again",watch_wish,"orange")
+        else:line_item(row(p,4),art.ui.gift,"Wishing well","One free wish each day.","Tomorrow",Callable(),"grey")
+## The Gems tab: what's on offer now (a video for a few missing gems, timed offers, the Special
+## Offer, the Daily Basket), then the six gem packs.
+func gem_shop(p):
+    var deals=[]
+    if sales.short>0 and sales.short<=10 and sales.ad_ready():
+        deals.append([art.ui.ad,"%d more gems needed"%sales.short,"Watch a short video to get them.","+%d gems"%sales.short,watch_gems,"green"])
+    for o in sales.open_offers():
+        var left=int(sales.offer_state(o.id).until)-m.now()
+        deals.append([art.ui.offer,"%s   •   %s left"%[o.name,hours(left)],o.note,sales.price(o.id),sales.buy.bind(o.id),"orange"])
+    if not s.get("offer_bought",false):
+        deals.append([art.ui.sale,"Special Offer","100 gems, 100 coins and 100 energy. Once only.",sales.price(Sales.SPECIAL.id),sales.buy.bind(Sales.SPECIAL.id),"orange"])
+    var days=sales.basket_days_left()
+    if days>0:deals.append([art.ui.daily,"Daily Basket   •   %d days left"%days,"10 gems arrive each day you play.","Active",Callable(),"grey"])
+    else:deals.append([art.ui.daily,"30 Day Daily Basket","10 gems a day for 30 days. A missed day is lost.",sales.price(Sales.BASKET.id),sales.buy.bind(Sales.BASKET.id),"green"])
+    for i in mini(3,deals.size()):
+        var v=deals[i]
+        line_item(row(p,i,152,68),v[0],v[1],v[2],v[3],v[4],v[5])
+    for i in Sales.GEM_PACKS.size():
+        var pk=Sales.GEM_PACKS[i]
+        var card=box(p,26+(i%3)*329,380+floori(i/3.0)*162,322,154,Color("f7dfb4") if i%2==0 else Color("ffeaca"),16,Color("d4a36a"),1)
+        pic(card,art.ui.gem,10,8,88,88)
+        text(card,pk.name,104,6,210,32,19,INK,false,true)
+        text(card,"%d gems"%pk.gems,104,38,210,36,25,GREEN,false,true)
+        if pk.has("tag"):text(card,pk.tag,104,72,210,26,17,HONEY,false,true)
+        btn(card,sales.price(pk.id),12,100,298,46,sales.buy.bind(pk.id),"green",20)
+func hours(n):
+    n=maxi(0,int(n))
+    return "%dh %02dm"%[n/3600,(n%3600)/60] if n>=3600 else "%dm"%maxi(1,n/60)
+## Not enough gems: the Gems tab, with a video for a small shortfall.
+func short_gems(need):
+    sales.short=int(need)-int(s.gems)
+    toast("You need %d more gems."%sales.short)
+    open("market",3)
+func track(event,params={}):
+    if tracker:tracker.event(event,params)
+func pause_music(on):
+    if is_instance_valid(get_node_or_null("Music")):$Music.stream_paused=on
+# --- rewarded videos (sales.watch plays one and runs the reward only if it was watched)
+func watch_energy():
+    sales.watch("energy",func():
+        s.energy+=Sales.AD_ENERGY
+        toast("+%d energy"%Sales.AD_ENERGY))
+func watch_gems():
+    var n=sales.short
+    sales.watch("gems",func():
+        s.gems+=n
+        sales.short=0
+        toast("+%d gems"%n))
+func watch_recharge(i):
+    var land=s.land
+    var x=m.grid()[i]
+    sales.watch("recharge",func():
+        if s.grid[land][i]==x and x:
+            x.erase("until")
+            x.erase("left")
+            toast(title_of(x,land)+" recharged!"))
+func watch_bubble(i):
+    var land=s.land
+    var x=m.grid()[i]
+    sales.watch("bubble",func():
+        if s.grid[land][i]==x and x and x.has("bubble"):
+            for key in ["bubble","ad"]:x.erase(key)
+            m.refresh())
+func watch_gift():
+    sales.watch("gift",func():
+        if s.gift==s.day:return
+        m.gift(true)
+        toast("Claimed twice!   "+reward_label(db.awards[int(s.streak)-1])))
+func watch_wish():
+    sales.watch("well",func():
+        var r=[{"money":150},{"gems":5},{"energy":30},{"chest":"blue"}].pick_random()
+        m.record("wishes")
+        track("well_"+r.keys()[0],{"level":int(s.level),"prize":0})
+        m.reward(r)
+        toast(reward_label(r)))
 func guide_price(tool):
     var lv=int(s.manual if tool else s.guides)
     var prices=[250,750,3000,9000] if tool else [300,800,6000,15000,30000,55000,85000,130000]
     return prices[lv-3] if lv-3<prices.size() else 0
 func buy_energy():
     if s.gems<5:
-        toast("You need 5 gems. Energy also refills over time.")
+        short_gems(5)
         return
     s.gems-=5
     s.energy+=100
+    track("gems_energy",{"value":5,"level":int(s.level)})
     change()
 func purchase(k,cost):
     if k=="exchange":
         if s.gems<cost:
-            toast("You need more gems.")
+            short_gems(cost)
             return
         s.gems-=cost
         s.money+=250
+        track("gems_coins",{"value":cost,"level":int(s.level)})
     else:
         if s.money<cost:
             toast("Earn more coins from jobs or town orders.")
@@ -1332,11 +1483,13 @@ func deal(land,i,price):
 func wish():
     s.well=s.day
     var r=[{"money":150},{"gems":5},{"energy":30},{"chest":"blue"}].pick_random()
+    m.record("wishes")
+    track("well_"+r.keys()[0],{"level":int(s.level),"prize":0})
     m.reward(r)
     toast(reward_label(r))
     change()
 func bag(p):
-    for i in int(s.slots):
+    for i in mini(20,maxi(sales.bag_slots(),s.bag.size())):
         var x=39+(i%5)*193
         var y=103+floori(i/5.0)*123
         var b=box(p,x,y,181,114,Color("edd5b3"),19,Color("c68a52"),2)
@@ -1391,10 +1544,12 @@ func gifts(p):
         var available=s.gift!=s.day
         var index=int(s.streak)%7 if available else int(s.streak)-1
         line_item(row(p,0),art.ui.daily,"Day %d"%[index+1],reward_label(db.awards[index])+" + Piggy bank","Claim" if available else "Tomorrow",claim.bind("daily") if available else Callable(),"green" if available else "grey")
+        if available and sales.ad_ready():btn(p,"Twice",570,166,160,59,watch_gift,"blue",18,art.ui.ad)
         var k=s.crates[0] if s.crates.size() else ""
         var look=crate_look(k)
         line_item(row(p,1),look[0],"Reward box    •    %d waiting"%s.crates.size(),look[1],"Open" if k else "Empty",claim.bind("chest") if k else Callable(),"green" if k else "grey")
-        line_item(row(p,2),art.ui.jar,"Gem jar   •   %d / 200"%s.jar,"Fill the jar by merging and repairing.","Collect 10 gems" if s.jar>=200 else "Filling",claim.bind("jar") if s.jar>=200 else Callable(),"orange" if s.jar>=200 else "grey")
+        if s.jar>=Sales.JAR.min and s.jar<200:line_item(row(p,2),art.ui.jar,"Gem jar   •   %d / 200"%s.jar,"Take all %d gems now, or fill it to 200 for 10 free gems."%s.jar,"Take • "+sales.price(Sales.JAR.id),sales.buy.bind(Sales.JAR.id),"orange")
+        else:line_item(row(p,2),art.ui.jar,"Gem jar   •   %d / 200"%s.jar,"Fill the jar by merging and repairing.","Collect 10 gems" if s.jar>=200 else "Filling",claim.bind("jar") if s.jar>=200 else Callable(),"orange" if s.jar>=200 else "grey")
         line_item(row(p,3),art.ui.energy,"Next refill",seconds(120-(m.now()-int(s.clock))) if s.energy<100 else "Energy is full","Market",open.bind("market",1),"blue")
         line_item(row(p,4),art.ui.trophy,"Country Fair","Enter the weekly contest from level 7.","Boards",open.bind("boards"),"orange")
         var goal="%d / %d XP"%[s.xp,db.levels[int(s.level)-1]] if s.level<=db.levels.size() else "Max level"
@@ -1410,14 +1565,50 @@ func gifts(p):
         var last=int(s.claims)
         line_item(row(p,4),art.ui.gift,"Complete daily goals for rewards",reward_label(db.prizes[last]) if last<3 else "All rewards collected","Claim" if n>last else "Locked",claim.bind("goals") if n>last else Callable(),"green" if n>last else "grey")
     else:
-        text(p,"%d points    •    Earn 5 points per job and extra points by merging."%s.points,38,156,959,68,21,INK,true,true)
-        for i in 5:
-            var j=int(s.paid)+i
-            if j>=db["pass"].size():break
-            var pts=20*(j+1)
-            var ok=i==0 and s.points>=pts
-            line_item(row(p,i,237),art.ui.gift,"Stage %d   •   %d points"%[j+1,pts],reward_label(db["pass"][j][0]),"Claim" if ok else "Locked",claim.bind("pass") if ok else Callable(),"green" if ok else "grey")
-        if s.paid>=db["pass"].size():text(p,"Season complete!",60,255,912,90,28,GREEN,true,true)
+        season_tab(p)
+## The season's two tracks: the free one, and the Golden Pass's (bought for the season).
+func season_tab(p):
+    var golden=sales.golden()
+    text(p,"%d points    •    5 points per job, more by merging."%s.points,38,150,600,56,21,INK,false,true)
+    if not golden:
+        btn(p,"Golden Pass • "+sales.price(Sales.GOLDEN.id),560,148,222,56,sales.buy.bind(Sales.GOLDEN.id),"orange",16,art.ui.pass)
+        btn(p,"Deluxe • "+sales.price(Sales.DELUXE.id),788,148,218,56,sales.buy.bind(Sales.DELUXE.id),"orange",16,art.ui.pass)
+    else:text(p,"Golden Pass: +%d gems a day, +%d bag spaces"%[Sales.GOLDEN_GEMS,Sales.GOLDEN_SLOTS],560,150,446,56,19,GREEN,true,true)
+    var claimed=s.get("golden_claimed",[])
+    var start=int(s.paid)
+    if golden:
+        for j in db["pass"].size():
+            if not float(j+1) in claimed and not (j+1) in claimed and s.points>=20*(j+1):
+                start=mini(start,j)
+                break
+    var i=0
+    for j in range(start,db["pass"].size()):
+        if i>=5:break
+        var pts=20*(j+1)
+        var r=row(p,i,214)
+        var reached=s.points>=pts
+        pic(r,art.ui.gift,11,4,73,75)
+        text(r,"Stage %d   •   %d points"%[j+1,pts],101,5,330,34,21,INK,false,true)
+        text(r,reward_label(db["pass"][j][0]),101,39,330,40,16,HONEY,false,false,true)
+        var free_ok=j==int(s.paid) and reached
+        var free_done=j<int(s.paid)
+        btn(r,"Done" if free_done else ("Claim" if free_ok else "Locked"),440,12,140,59,claim.bind("pass") if free_ok else Callable(),"green" if free_ok else "grey",18)
+        var gold=db["pass"][j][1]
+        text(r,reward_label(gold),596,5,210,74,16,Color("9a6a08"),false,true,true)
+        var gold_done=float(j+1) in claimed or (j+1) in claimed
+        var gold_ok=golden and reached and not gold_done
+        btn(r,"Done" if gold_done else ("Claim" if gold_ok else "Golden"),812,12,154,59,claim_golden.bind(j) if gold_ok else Callable(),"orange" if gold_ok else "grey",18,"" if golden else art.ui.lock)
+        i+=1
+    if s.paid>=db["pass"].size() and i==0:text(p,"Season complete!",60,255,912,90,28,GREEN,true,true)
+func claim_golden(j):
+    if not sales.golden():return
+    if not s.has("golden_claimed") or not s.golden_claimed is Array:s.golden_claimed=[]
+    if float(j+1) in s.golden_claimed or (j+1) in s.golden_claimed:return
+    s.golden_claimed.append(j+1)
+    m.reward(db["pass"][j][1])
+    toast(reward_label(db["pass"][j][1]))
+    sound("coin")
+    change()
 ## The picture and words for the first thing in the Reward box.
 func crate_look(k):
     if k is Dictionary:
@@ -1461,14 +1652,23 @@ func graphics():
 
 func settings(p):
     var prefs=[["light","Light",["Local time","Day","Dusk","Night"][int(s.light)]],["weather","Weather",["Auto","Clear","Rain"][int(s.weather)]],["mute","Sound and music","Off" if s.mute else "On"],["calm","Reduce motion","On" if s.calm else "Off"],["mode","Producer power","×%d"%s.mode if s.level>=10 else "Level 10"],["lite","3D graphics","Light" if s.get("lite",false) else "Full"]]
+    if native.on_phone():prefs.append(["reminders","Reminders","On" if s.get("reminders")==true else "Off"])
+    if sales.privacy_options:prefs.append(["privacy","Ad privacy choices","Open"])
+    var h=76 if prefs.size()<=6 else 60
     for i in prefs.size():
         var v=prefs[i]
-        var r=row(p,i,96,76)
-        text(r,v[1],35,5,475,65,23,INK,false,true)
-        btn(r,v[2],605,6,344,63,setting.bind(v[0]),"blue")
-    text(p,"Saved on this device. The original game keeps its own progress.",25,587,984,47,19,HONEY,true)
+        var r=row(p,i,96,h)
+        text(r,v[1],35,0,475,h,23,INK,false,true)
+        btn(r,v[2],605,(h-56)/2.0,344,56,setting.bind(v[0]),"blue")
+    if prefs.size()<=6:text(p,"Saved on this device.",25,587,984,47,19,HONEY,true)
     btn(p,"Save and close game",325,640,383,61,leave,"orange",19)
 func setting(key):
+    if key=="reminders":
+        upkeep.toggle()
+        return
+    if key=="privacy":
+        native.privacy_options()
+        return
     if key=="lite":
         s.lite=not s.get("lite",false)
         graphics()

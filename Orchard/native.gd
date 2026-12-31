@@ -10,7 +10,8 @@ signal purchase_pending(product: String)
 signal purchase_failed(product: String, code: int, message: String)
 signal consumed(token: String, ok: bool)
 signal ads_consent(can_request_ads: bool, status: int, privacy_options: bool)
-signal ad_ready(loaded: bool)
+signal ad_ready(loaded: bool, code: int)
+signal ad_start_failed(step: String, why: String)
 signal ad_finished(placement: String, rewarded: bool)
 signal ad_failed(placement: String, message: String)
 signal notify_permission(granted: bool)
@@ -35,7 +36,8 @@ func _init():
         plugin.connect("purchase_failed", func(p, c, m): purchase_failed.emit(p, c, m))
         plugin.connect("consumed", func(t, ok): consumed.emit(t, ok))
         plugin.connect("ads_consent", func(a, s, o): ads_consent.emit(a, s, o))
-        plugin.connect("ad_ready", func(l): ad_ready.emit(l))
+        plugin.connect("ad_ready", func(l, c): ad_ready.emit(l, c))
+        plugin.connect("ad_start_failed", func(st, w): ad_start_failed.emit(st, w))
         plugin.connect("ad_finished", func(p, r): ad_finished.emit(p, r))
         plugin.connect("ad_failed", func(p, m): ad_failed.emit(p, m))
         plugin.connect("notify_permission", func(g): notify_permission.emit(g))
@@ -113,6 +115,9 @@ func review() -> void:
 
 func update_check() -> void:
     if plugin: plugin.updateCheck()
+
+func reminder_opened() -> int:
+    return plugin.reminderOpened() if plugin else 0
 
 func open_store() -> void:
     if plugin: plugin.openStore()

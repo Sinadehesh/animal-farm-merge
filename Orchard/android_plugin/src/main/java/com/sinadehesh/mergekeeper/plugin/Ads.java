@@ -24,7 +24,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class Ads {
     interface Events {
         void consent(boolean canRequestAds, int status, boolean privacyOptions);
-        void ready(boolean loaded);
+        void ready(boolean loaded, int code);
+        void startFailed(String step, String why);
         void finished(String placement, boolean rewarded);
         void failed(String placement, String message);
     }
@@ -52,8 +53,14 @@ final class Ads {
         ConsentInformation info = UserMessagingPlatform.getConsentInformation(activity);
         ConsentRequestParameters params = new ConsentRequestParameters.Builder().build();
         info.requestConsentInfoUpdate(activity, params,
-            () -> UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity, error -> answered(info)),
-            error -> answered(info));
+            () -> UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity, error -> {
+                if (error != null) events.startFailed("form", error.getMessage());
+                answered(info);
+            }),
+            error -> {
+                events.startFailed("consent", error.getMessage());
+                answered(info);
+            });
         // A consent answer from an earlier start lets ads begin straight away.
         if (info.canRequestAds()) begin();
     }
@@ -86,14 +93,14 @@ final class Ads {
                 loading = false;
                 retries = 0;
                 ad = loaded;
-                events.ready(true);
+                events.ready(true, 0);
             }
 
             @Override
             public void onAdFailedToLoad(LoadAdError error) {
                 loading = false;
                 ad = null;
-                events.ready(false);
+                events.ready(false, error.getCode());
                 // Try again later: 30 s, 1, 2, 4… up to 10 minutes.
                 long wait = Math.min(600_000L, 30_000L << Math.min(retries++, 5));
                 main.postDelayed(Ads.this::load, wait);

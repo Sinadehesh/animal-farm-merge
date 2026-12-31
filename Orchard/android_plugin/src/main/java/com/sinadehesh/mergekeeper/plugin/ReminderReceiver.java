@@ -13,6 +13,8 @@ import android.os.Build;
 
 /** Shows a reminder when its time comes; a tap opens the game. */
 public class ReminderReceiver extends BroadcastReceiver {
+    static final String EXTRA = "mergekeeper_reminder";
+
     @Override
     public void onReceive(Context context, Intent intent) {
         int id = intent.getIntExtra("id", 0);
@@ -21,6 +23,7 @@ public class ReminderReceiver extends BroadcastReceiver {
             && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
         Reminders.channel(context);
         Intent open = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+        if (open != null) open.putExtra(EXTRA, id);
         PendingIntent tap = open == null ? null
             : PendingIntent.getActivity(context, id, open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

@@ -12,6 +12,14 @@ var zones = {}
 var prev_zone = {}
 var active = []
 var notices = []
+## What the last job or level paid, for the "Double it!" video. main.gd takes it.
+var paid = {}
+## Analytics events for main.gd to send ([name, details]), and whether an area or land was just
+## restored (the moment for Google Play's rating card).
+var events = []
+var happy = false
+const JOB_MARKS = [1, 3, 5, 10, 20, 35, 50, 75, 100, 150, 200, 300, 400]
+func track(name, details = {}): events.append([name, details])
 var changed = false
 
 func _init(persist = true, location=""):
@@ -89,6 +97,7 @@ func tick():
         s.season = season
         s.points = 0
         s.paid = 0
+        s.golden_claimed = []
     var week = floori((day+3)/7.0)
     if s.fair != week:
         s.fair = week
@@ -216,6 +225,8 @@ func experience(n):
         s.energy+=20
         s.crates.append("brown")
         notices.append("Level %d!   +5 gems   +20 energy"%s.level)
+        paid={"place":"level","reward":{"gems":5,"energy":20}}
+        track("level_up",{"level":int(s.level)})
     if s.level>db.levels.size(): s.xp=0
 
 func queue(lines):
@@ -251,6 +262,7 @@ func finish(id):
         elif need.has("own"):
             s.money-=cost(need.own)
             s.owned[need.own]=true
+            track("land_buy_"+str(need.own),{"level":int(s.level)})
             s.land=need.own
     s.done[id]=true
     record("jobs")
@@ -261,9 +273,19 @@ func finish(id):
     s.jar=min(200,s.jar+3)
     reward(t.get("reward",{}))
     notices.append("%s   +%d XP   +%d coins"%[t.name,t.xp,coins])
+    track("job_done",{"job":id,"land":t.land,"jobs":s.done.size(),"level":int(s.level)})
+    if id=="barn1":track("tutorial_complete")
+    if s.done.size() in JOB_MARKS or s.done.size()==db.jobs.size():track("jobs_%d"%s.done.size())
+    if s.done.size()>3:
+        var again=t.get("reward",{}).duplicate()
+        again.money=int(again.get("money",0))+coins
+        again.xp=t.xp
+        paid={"place":"job","reward":again}
     if t.has("zone") and complete(by_zone[t.zone]):
         reward({"gems":5,"chest":"brown"})
         notices.append(zones[t.zone].name+" restored!   +5 gems")
+        track("area_done",{"area":t.zone,"level":int(s.level)})
+        happy=true
     if id=="town6" and s.guess=="marigold": s.gems+=25
     queue(beat(id))
     if s.done.has("barn6") and not s.met:
@@ -272,15 +294,19 @@ func finish(id):
     if not t.has("share") and complete(by_land[t.land]) and db.lands.has(t.land):
         reward({"gems":10,"chest":"brown"})
         queue(db.lands[t.land])
+        track("land_done",{"land":t.land,"level":int(s.level)})
+        happy=true
     while s.chapter<4 and complete(db.chapters[int(s.chapter)].jobs):
         queue(db.chapters[int(s.chapter)].end)
         s.chapter+=1
+        track("chapter_%d"%(int(s.chapter)+1))
         var ch=db.chapters[int(s.chapter)]
         queue([["narrator","Chapter %d    %s"%[s.chapter+1,ch.title]]])
         queue(ch.scene)
     if s.done.size()==db.jobs.size() and not s.ended:
         s.ended=true
         queue(db.ending)
+        track("story_end")
     var old=active.duplicate()
     refresh()
     for other in active:
@@ -334,7 +360,7 @@ func slide(i,j):
         x.tier+=1
         if s.land=="fair":
             var before=s.score
-            s.score+=x.tier
+            s.score+=x.tier*(2 if int(s.get("fair_boost",0))>now() else 1)
             for m in db.milestones:
                 if before<m[0] and s.score>=m[0]:reward(m[1])
             if x.tier==7:b[j]=null
@@ -343,6 +369,7 @@ func slide(i,j):
             if x.tier>=3 and randf()<min(0.35,0.05*(x.tier-2)) and s.done.size()>1:
                 b[i]=x.duplicate()
                 b[i].bubble=now()+60
+                if randf()<.4:b[i].ad=true
     else:
         x.level+=1
         x.erase("left")
@@ -365,7 +392,10 @@ func spawn(i):
     var j=b.find(null)
     if j<0:return "Board full. Sell or store an item."
     var strength=int(s.mode) if s.level>=10 and s.land!="fair" else 1
-    if s.energy<strength and s.unlimited<=now():return "Out of energy. Visit Market."
+    if s.energy<strength and s.unlimited<=now():
+        record("outOfEnergy")
+        track("energy_out",{"times":int(s.stats.outOfEnergy),"level":int(s.level),"minutes":int(s.get("played",0))/60})
+        return "Out of energy. Watch a video or visit the Market."
     if s.unlimited<=now():
         if s.energy>=CAP:s.clock=now()
         s.energy-=strength
@@ -393,6 +423,7 @@ func spawn(i):
         x.left=x.get("left",charge)-1
         if x.left<=0:
             x.until=now()+max(2,int(minutes*(15 if s.level<5 else 60)))
+            track("producer_out",{"board":chain,"tool":tool,"level":int(s.level)})
         if strength>1:tier+=1 if strength==2 else 2
     b[j]=item(chain,min(top(chain),tier))
     if kind=="shop" and s.done.size()>=2 and randf()<0.01:b[j]={"type":"shop","level":1}
@@ -426,12 +457,14 @@ func deliver(land):
     s.orders.erase(land)
     refresh()
     notices.append("Delivered!   +%d coins"%o.pay)
-func gift():
+func gift(twice=false):
     if s.gift==s.day:return
     s.streak=(int(s.streak)%7+1) if s.gift==s.day-1 else 1
     s.gift=s.day
     reward(db.awards[int(s.streak)-1])
+    if twice:reward(db.awards[int(s.streak)-1])
     s.crates.append("piggy")
+    track("daily_gift",{"day":int(s.streak),"streak":int(s.streak),"twice":twice})
 const SKIP_TOKENS=[1,2,4,8]
 const UNLIMITED_MINUTES=[5,10,20]
 func chest():

@@ -195,7 +195,8 @@ func settings(st: Dictionary):
     out.unlimited = maxi(0, int(num(st.get("unlimitedUntil"), 0) / 1000.0))
     out.mute = st.get("sound") == false and st.get("music") == false
     if st.get("reminders") is bool: out.reminders = st.reminders
-    if st.get("remindAsk") is Array: out.remind_ask = st.remindAsk
+    if st.get("remindAsk") is Array and st.remindAsk.size() == 2:
+        out.remind_ask = [int(num(st.remindAsk[0], 0)), to_today(st.remindAsk[1])]
     if num(st.get("ratedAt"), 0) > 0: out.rated_at = int(st.ratedAt / 1000.0)
     if st.get("vibrate") == false: out.vibrate = false
 

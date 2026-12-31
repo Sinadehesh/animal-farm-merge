@@ -65,7 +65,8 @@ public class MergeKeeper extends GodotPlugin {
         s.add(new SignalInfo("purchase_failed", String.class, Integer.class, String.class));
         s.add(new SignalInfo("consumed", String.class, Boolean.class));
         s.add(new SignalInfo("ads_consent", Boolean.class, Integer.class, Boolean.class));
-        s.add(new SignalInfo("ad_ready", Boolean.class));
+        s.add(new SignalInfo("ad_ready", Boolean.class, Integer.class));
+        s.add(new SignalInfo("ad_start_failed", String.class, String.class));
         s.add(new SignalInfo("ad_finished", String.class, Boolean.class));
         s.add(new SignalInfo("ad_failed", String.class, String.class));
         s.add(new SignalInfo("notify_permission", Boolean.class));
@@ -145,7 +146,8 @@ public class MergeKeeper extends GodotPlugin {
         a.runOnUiThread(() -> {
             if (ads == null) ads = new Ads(a, new Ads.Events() {
                 public void consent(boolean canRequestAds, int status, boolean privacyOptions) { emitSignal("ads_consent", canRequestAds, status, privacyOptions); }
-                public void ready(boolean loaded) { emitSignal("ad_ready", loaded); }
+                public void ready(boolean loaded, int code) { emitSignal("ad_ready", loaded, code); }
+                public void startFailed(String step, String why) { emitSignal("ad_start_failed", step, why == null ? "" : why); }
                 public void finished(String placement, boolean rewarded) { emitSignal("ad_finished", placement, rewarded); }
                 public void failed(String placement, String message) { emitSignal("ad_failed", placement, message == null ? "" : message); }
             });
@@ -318,6 +320,16 @@ public class MergeKeeper extends GodotPlugin {
                 emitSignal("update_state", 0, 0, false);
             }
         });
+    }
+
+    /** The reminder whose tap opened the game (1-6), once; 0 when the game was opened another way. */
+    @UsedByGodot
+    public int reminderOpened() {
+        Activity a = getActivity();
+        if (a == null || a.getIntent() == null) return 0;
+        int id = a.getIntent().getIntExtra(ReminderReceiver.EXTRA, 0);
+        if (id != 0) a.getIntent().removeExtra(ReminderReceiver.EXTRA);
+        return id;
     }
 
     @UsedByGodot
