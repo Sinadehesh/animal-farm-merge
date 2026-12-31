@@ -2,6 +2,25 @@ extends RefCounted
 ## Model kit. All coordinates in metres, +Y up, +Z toward the front of a building.
 ## Combine like shapes in each moving part into an instanced mesh.
 var cache={}
+var finishes={}
+const CARVED=["portrait","curl","denim","shirt","bough","bough_far","spear","bud","asters","flint","slate"]
+func summer_finish():
+    var complexion=ShaderMaterial.new()
+    complexion.shader=preload("res://porcelain.gdshader")
+    finishes["portrait"]=complexion
+    var windows=ShaderMaterial.new()
+    windows.shader=preload("res://windows.gdshader")
+    finishes["glass"]=windows
+    var lacquer=ShaderMaterial.new()
+    lacquer.shader=preload("res://orchard_light.gdshader")
+    var botany=ShaderMaterial.new()
+    botany.shader=preload("res://leaf_light.gdshader")
+    var plank=lacquer.duplicate()
+    plank.set_shader_parameter("grain",1.)
+    for key in ["curl","shirt","binding","denim","s","dot","face","cyl","ring","pot","cone","pole","flint","slate"]:finishes[key]=lacquer
+    for key in ["board","box"]:finishes[key]=plank
+    for key in ["bough","bough_far","spear","bud","asters"]:finishes[key]=botany
+
 var batches={}
 var clay=StandardMaterial3D.new()
 var light=StandardMaterial3D.new()
@@ -47,7 +66,9 @@ func roundbox():
 func primitive(key):
     if cache.has(key):return cache[key]
     var m
-    if key in ["s","dot","shine","face"]:
+    if key in CARVED:
+        m=preload("res://carving.gd").new().asset(key)
+    elif key in ["s","dot","shine","face"]:
         m=SphereMesh.new()
         m.radius=1
         m.height=2
@@ -55,11 +76,17 @@ func primitive(key):
         m.rings=13 if key=="face" else (6 if key=="s" else 3)
     elif key=="box":
         m=roundbox()
-    elif key=="board":
+    elif key in ["board","glass"]:
         m=BoxMesh.new()
     elif key=="contact":
         m=PlaneMesh.new()
         m.size=Vector2.ONE*2
+    elif key=="binding":
+        m=TorusMesh.new()
+        m.inner_radius=.971
+        m.outer_radius=1.0
+        m.rings=32
+        m.ring_segments=4
     elif key=="ring":
         m=TorusMesh.new()
         m.inner_radius=.77
@@ -102,7 +129,8 @@ func bake():
             inst.multimesh=mm
             inst.name="Batch_"+k
             inst.material_override=contact if k=="contact" else (light if k=="shine" else clay)
-            if k in ["contact","shine"]:inst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            if finishes.has(k):inst.material_override=finishes[k]
+            if k in ["contact","shine","bough_far","spear","bud","asters","portrait","glass","binding"] or (not finishes.is_empty() and k in ["dot","ring","pole","slate"]):inst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             parent.add_child(inst)
     batches.clear()
 

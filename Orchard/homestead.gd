@@ -20,11 +20,11 @@ var splashes=[]
 var water
 var wings=[]
 var bridge
+var swifts
 var yard
 var road_node
 var env
 var sun
-var fill_light
 var skin
 var clock=0.0
 var dusk=0.0
@@ -39,9 +39,8 @@ var saved={}
 var marks={}
 var states={}
 var shared_jobs=[]
-var fireflies=[]
-var motes=[]
-var smoke=[]
+var moves=[]
+var pivots=[]
 
 func select(n,key,p=Vector3.ZERO,expected=true):
     var obj=node(n,"After_"+key if expected else "Before_"+key,p)
@@ -78,9 +77,10 @@ func marker(index):
     return g.sections.groups[index][0]
 
 func change(animate):
+    if river:water.set_shader_parameter("passage",1. if g.done("barn1") else 0.)
     if zone=="town":
         env.fog_enabled=not g.done("town1")
-        env.fog_density=.028
+        env.fog_density=.021
         env.fog_light_color=Color("c4d2ec")
     for id in built:
         var status=g.done(id)
@@ -100,8 +100,28 @@ func change(animate):
                 n.set_meta("rise",rise)
                 n.scale=saved[n]*Vector3(.8,.035,.8)
                 rise.tween_property(n,"scale",saved[n],.51).set_delay(rand(.0,.13)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+    for pivot in pivots:pose(pivot,"rotation",animate)
+    for move in moves:pose(move,"position",animate)
     if water:
-        water.set_shader_parameter("silt",.0 if g.done(marker(1)) else (.61 if lake else .15))
+        var clear_job={"muddyshore":"aqua41","boatdock":"aqua24","lilypond":"aqua17"}.get(zone,marker(1))
+        water.set_shader_parameter("silt",.0 if g.done(clear_job) else (.61 if lake else .15))
+
+# Moving attachments share their parent's transform. An instant view change
+# must cancel a pending launch or gate swing before applying the saved pose.
+func pose(entry,property,animate):
+    var target=entry[0]
+    var end=entry[3] if g.done(entry[1]) else entry[2]
+    var tag="travel_"+property
+    if target.has_meta(tag):
+        var previous=target.get_meta(tag)
+        if previous.is_valid():previous.kill()
+        target.remove_meta(tag)
+    if not animate or g.m.s.calm or target.get(property).is_equal_approx(end):
+        target.set(property,end)
+        return
+    var tween=target.create_tween()
+    target.set_meta(tag,tween)
+    tween.tween_property(target,property,end,.76).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 func plane(n,w,d,at,shader):
     var inst=MeshInstance3D.new()
@@ -122,22 +142,72 @@ func bank(n,x1,x2,z1,z2):
 
 func rock(n,x,z,y=-.045,size=.34):
     var r=size*rand(.76,1.21)
-    box(n,Vector3(x,y,z),Vector3(r*1.52,r*1.3,r*1.24),pick(["8f817c","928977","c4b799","b5a193"]),Vector3(rand(-.24,.24),rand(-1.,1.),rand(-.2,.3)))
+    piece(n,"flint",Vector3(x,y,z),Vector3(r*1.14,r*.862,r*.93),pick(["d3b798","c1aaa3","d4c3a9","a79b9a"]),Vector3(rand(-.17,.23),rand(-1.,1.),rand(-.18,.24)))
 
+# Keep the landing square to the bridge. Downstream the meadow curls into
+# a small pool and then the banks taper together.
+func shore_x(side,z):
+    var reach=smoothstep(1.13,3.8,absf(z-1.25))
+    var bend=reach*(.52*sin(z*.812-.39)+.21*cos(z*1.04))
+    var neck=reach*(.935+.193*cos(z*1.814))
+    var pool=.454*smoothstep(1.1,2.4,z-1.25)*(1.-smoothstep(2.4,4.76,z-1.25))
+    return 4.2+bend+side*(1.7-neck+pool+reach*.117*sin(z*3.176+side*.8))
+
+func soft_bank(side):
+    var land=SurfaceTool.new()
+    var cut=SurfaceTool.new()
+    land.begin(Mesh.PRIMITIVE_TRIANGLES)
+    cut.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var previous=Vector3(shore_x(side,-46.),0,-46.)
+    for i in range(1,369):
+        var z=-46.+i*.25
+        var here=Vector3(shore_x(side,z),0,z)
+        var a=previous if side==-1 else here
+        var b=here if side==-1 else previous
+        var c=Vector3(48.*side,0.,b.z)
+        var d=Vector3(48.*side,0.,a.z)
+        for corner in [a,c,d,c,a,b]:
+            land.set_normal(Vector3.UP)
+            land.add_vertex(corner)
+        var foot_a=a+Vector3(-side*.087,-.32,0)
+        var foot_b=b+Vector3(-side*.087,-.32,0)
+        for corner in [a,b,foot_b,foot_b,foot_a,a]:
+            cut.set_normal(Vector3(-side,.19,0).normalized())
+            cut.add_vertex(corner)
+        previous=here
+    var soil=StandardMaterial3D.new()
+    soil.albedo_color=Color("64502f")
+    soil.cull_mode=BaseMaterial3D.CULL_DISABLED
+    for part in [land,cut]:
+        var piece3=MeshInstance3D.new()
+        piece3.mesh=part.commit()
+        piece3.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        piece3.name="Grassy_bank" if part==land else "Riverbed"
+        piece3.material_override=skin if part==land else soil
+        yard.add_child(piece3)
+        
 func watercourse():
     water=ShaderMaterial.new()
-    water.shader=preload("res://brook.gdshader")
-    water.set_shader_parameter("is_river",river)
-    plane(yard,40,40,Vector3(0,-.209,0),water)
+    water.shader=preload("res://stream.gdshader") if river else preload("res://brook.gdshader")
+    plane(yard,40,98 if river else 40,Vector3(0,-.209,0),water)
     if river:
-        bank(yard,-20,2.50,-20,20)
-        bank(yard,5.90,20,-20,20)
         for side in [-1,1]:
+            soft_bank(side)
             for i in 45:
                 var z=-10+i*.47
-                var x=4.2+side*(1.72+rand(-.115,.11))
+                var x=shore_x(side,z)+side*rand(-.071,.11)
                 if absf(z-1.25)<1.17:continue
-                rock(yard,x,z,-.107,rand(.26,.46))
+                x+=side*(.061*sin(2.14*z)+.045*sin(z*1.81))
+                var radius=rand(.196,.487)
+                if z>-.5 and z<4.:radius*=1.24
+                rock(yard,x,z,-.079,radius)
+                shadow(yard,x+side*.082,z,radius*1.45,radius*1.29)
+                if i%2==1:
+                    rock(yard,x-side*.326,z+.166,-.146,rand(.114,.27))
+                    piece(yard,"spear",Vector3(x+side*.225,.015,z),Vector3(.357,.447,.36),pick(["84b540","529837","3d9660"]))
+                if i%3==1:
+                    piece(yard,"bough_far",Vector3(x+side*.387,.184,z),Vector3(.464,.339,.395),pick(["90c14c","519944","52984e"]))
+                if i%4==0:flowers(yard,x+side*.406,z,.608,"fff6b8")
                 if i%3==0:reeds(x-side*.23,z)
                 if i%5==1:lily(x-side*.62,z+.17)
     else:
@@ -155,9 +225,6 @@ func watercourse():
             for i in 15:
                 rock(yard,5.97*s,-1-i*.52,-.092,.47)
                 if i%4==0:reeds(5.58*s,-1-i*.52)
-        for i in 19:
-            var x=rand(-5.3,5.0)
-            if absf(x+2)>1.52:lily(x,rand(-7.3,-1.34))
 
 func reeds(x,z):
     for i in 6:
@@ -176,11 +243,9 @@ func lily(x,z):
         ball(yard,Vector3(x,-.097,z),.075,GOLD)
 
 func blossom(n,p,d,c,front=false):
-    for i in 5:
-        var a=i*TAU/5.0
-        var v=Vector3(cos(a),sin(a),0) if front else Vector3(cos(a),.18,sin(a))
-        piece(n,"dot",p+v*d*.53,Vector3(d*.51,d*(.49 if front else .31),d*(.32 if front else .5)),c)
-    ball(n,p+(Vector3.BACK if front else Vector3.UP)*d*.43,d*.38,"ffb229")
+    var rot=Vector3(1.09 if front else .47,.46*sin(p.x*7.),.061)
+    piece(n,"asters",p,Vector3.ONE*d*1.21,c,rot)
+    ball(n,p+Basis.from_euler(rot).y*d*.28,d*.368,"ffad29")
 
 func flowers(n,x,z,s=1.,c="",y=0.):
     for i in 5:
@@ -198,40 +263,128 @@ func pot(n,p,s=1.,c="ff4b66"):
     cyl(n,p+Vector3.UP*.432*s,.29*s,.028*s,DARK)
     flowers(n,p.x,p.z,.88*s,c,p.y+.432*s)
 
+const GROVE={
+    "apple":preload("res://atelier/crabapple.glb"),
+    "wood":preload("res://atelier/grove.glb"),
+    "hedge":preload("res://atelier/thicket.glb"),
+    "grass":preload("res://atelier/tufts.glb")
+}
+var seasons={}
+var plants=[]
+func botanic(parent,kind,point,size,angle,hue=Vector3.ONE):
+    var thing=GROVE[kind].instantiate()
+    parent.add_child(thing)
+    thing.position=point
+    thing.scale=size
+    thing.rotation.y=angle
+    if not seasons.has(hue):
+        var mat=ShaderMaterial.new()
+        mat.shader=preload("res://linden.gdshader")
+        mat.set_shader_parameter("variety",hue)
+        seasons[hue]=mat
+    for mesh in thing.find_children("*","MeshInstance3D",true,false):
+        mesh.material_override=seasons[hue]
+        mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    return thing
+
+func set_plant_detail(lite):
+    # Substitute the cheaper tree meshes at once, also when the user
+    # toggles Light without travelling to a new location.
+    var key="wood" if lite else "apple"
+    for plant in plants:
+        if plant[1].scene_file_path==GROVE[key].resource_path:continue
+        plant[1].queue_free()
+        plant[1]=botanic(plant[0],key,Vector3.ZERO,Vector3.ONE,0.,plant[2])
+
+func long_grass(x,z,w,h,ang=0.):
+    botanic(yard,"grass",Vector3(x,.007,z),Vector3(w,h,w),ang,Vector3(1.08,1.04,.93))
+
+func orchard_tree(n,x,z,s,fruit,red):
+    var root=node(n,"OrchardTree",Vector3(x,0,z),rand(0,TAU))
+    var near=fruit or (x>-4. and z< -6. and z> -10. and x<3.) or (absf(z)<5. and absf(x)<11.)
+    var h=rand(.84,1.128)
+    root.scale=Vector3(1.,h,1.)*s
+    shadow(root,0.,0.,2.527,2.284)
+    shadow(root,.36,-.09,2.5,1.828)
+    var shade=Vector3(1.563,.552,.925) if red else pick([Vector3(.82,.93,.91),Vector3(.94,1.,.74),Vector3(1.03,1.01,.92),Vector3(.67,.84,1.06)])
+    if zone=="leafpiles":shade=pick([Vector3(1.69,.55,.44),Vector3(1.62,.92,.46),Vector3(1.47,.4,.58)])
+    elif red and zone in ["rosearch","gardengate","greenhouse"]:shade=Vector3(1.842,.938,2.079)
+    elif lake and not red:shade*=Vector3(.794,.94,1.26)
+    elif zone=="mushrooms":shade=pick([Vector3(.56,.78,1.27),Vector3(.77,.89,1.244),Vector3(1.1,.791,1.794)])
+    var canopy=botanic(root,"apple" if near and not g.m.s.get("lite",false) else "wood",Vector3.ZERO,Vector3.ONE,0.,shade)
+    if near:plants.append([root,canopy,shade])
+    if fruit:
+        # Fruit, twigs and leaf sprays share the same branch anchors, including
+        # while switching between the two GLB canopy levels at runtime.
+        var fruiting=node(root,"Fruit_spurs")
+        for i in 8:
+            var a=i*TAU/8.+.179*sin(i*7.61)
+            var axis=Vector3(cos(a),0,sin(a))
+            var side=Vector3(-axis.z,0,axis.x)
+            var origin=Vector3(.046,1.726+.144*cos(i*2.39),-.063)
+            var joint=Vector3.UP*(2.312+.246*cos(i*4.68))+axis*1.126
+            var end=joint+Vector3.UP*(.321+.275*sin(i*1.89))+axis*(.721+.309*sin(i*2.812))
+            bar(fruiting,origin,joint,.049,"684529")
+            bar(fruiting,joint,end,.034,"70502f")
+            for j in (2 if i==7 else 3):
+                var twig=end+side*(j-1)*.248+axis*(.124+.046*j)+Vector3.UP*(.107*sin(i+j))
+                var p=twig-Vector3.UP*(.141+.061*cos(i*2.+j*3.))
+                bar(fruiting,end,twig,.019,"694030")
+                bar(fruiting,twig,p,.014,"543521")
+                piece(fruiting,"spear",twig,Vector3(.132,.178,.197),"769834",Vector3(.823,i+j,.57))
+                ball(fruiting,p,.098,pick(["bb3925","e83817","ad3219"]))
+
+func deep_border():
+    for item in [[-9.56,-9.86,1.01,0],[-5.1,-11.,1.4,0],[-2.2,-11.7,1.,0],[.4,-9.48,1.,1],[.94,-7.394,.767,1],[6.68,-8.99,1.34,0],[9.36,-7.517,1.16,1],[11.017,-4.354,1.078,0],[12.68,-1.2,1.14,0],[12.8,1.97,.933,0],[11.496,5.22,.816,1],[11.,7.74,.94,0],[-11.88,-7.72,.967,0],[-11.36,-2.974,.82,1],[-12.6,.38,1.304,0],[-11.568,3.814,.937,0],[-9.945,6.17,1.1,0],[-7.16,8.48,1.07,0],[-4.769,10.43,.801,1],[-.681,9.767,.885,0],[1.68,9.871,.863,0],[7.912,8.641,.705,0]]:
+        var x=float(item[0])
+        var z=float(item[1])
+        var factor=1.
+        if z>5.:
+            z+=1.46
+            factor=.681
+        elif z> -.4 and x<0.:
+            factor=.788
+        orchard_tree(yard,x,z,item[2]*factor,false,item[3]>0)
+    # A distant row hides the horizon without blocking the bank.
+    for i in range(7):
+        orchard_tree(yard,-15.88+1.62*i,-14.53,1.44,false,false)
+        orchard_tree(yard,5.88+1.62*i,-14.06,1.36,false,false)
+    for i in 13:
+        var z=-8.51+1.231*i
+        hedge(yard,rand(8.49,9.714),z,rand(.816,1.47))
+        if z>-.5:hedge(yard,-9.077,z,rand(.638,1.336))
+    for j in 17:
+        var x=j*1.18-9.35
+        if absf(x-4.2)<1.972:continue
+        var z=6.726+.42*cos(j*.74)
+        hedge(yard,x,z,rand(.735,1.373))
+        if j%2==1:rock(yard,x+.48,z-.34,.034,.43)
+        if j%4==0:flowers(yard,x,z-.45,.85,"fff4d1")
+    for j in 6:
+        hedge(yard,-.34+cos(j*1.18)*1.489,-7.68+sin(j*1.18)*.812,.87)
+    for item in [[-7.229,-1.124],[-7.12,2.49],[-4.299,2.99],[-2.78,3.01],[-1.126,-1.473],[1.76,3.449],[7.738,2.516],[6.592,-2.616],[1.62,-4.621],[.78,4.603],[-6.97,4.883],[-5.04,4.884]]:
+        long_grass(item[0],item[1],.79,.784,rand(-.5,.5))
+    for side in [-1,1]:
+        for j in 29:
+            var z=-8.2+j*.572
+            if absf(z-1.25)<1.297:continue
+            long_grass(shore_x(side,z)+side*rand(.046,.261),z,rand(.638,1.035),rand(.64,1.648),1.571+rand(-.44,.44))
+    lantern(yard,Vector3(1.92,0,2.772))
+    # Field rails, off the play route, continue through the back of the orchard.
+    fence(yard,7.757,-6.022,5.104,-.158)
+    fence(yard,9.886,-3.18,5.19,1.719)
+    for i in 4:
+        long_grass(5.52+i*.335,-5.66,.645,.71,.24)
+    for x in [-8.534,-7.786]:
+        long_grass(x,-.815,1.105,.654,-.28)
+    for i in 3:butterfly(world,Vector3(-4.36+i*3.1,.864,rand(-1.,3.3)),pick(["ff871a","68deed","ffb344"]))
+    
 func hedge(n,x,z,s=1.,hue="619e30"):
-    for i in 5:
-        var a=i*1.257
-        var r=s*rand(.334,.554)
-        ball(n,Vector3(x+cos(a)*s*.36,r*.69,z+sin(a)*s*.32),Vector3(r,r*1.13,r),Color(hue).lightened(.04*(i%3)))
-    shadow(n,x,z,1.03*s,.76*s)
+    botanic(n,"hedge",Vector3(x,0,z),Vector3(1.,rand(.947,1.267),.92)*s,rand(-.53,.53),pick([Vector3(.914,1.,.833),Vector3(1.067,1.07,1.003),Vector3(.85,.96,.83)]))
+    shadow(n,x,z,1.307*s,.865*s)
 
 func tree(n,x,z,s=1.,fruit=false,pink=false):
-    var log=node(n,"OrchardTree",Vector3(x,0,z))
-    log.scale=Vector3.ONE*s
-    shadow(log,0,0,1.6,1.3)
-    bar(log,Vector3(0,-.18,0),Vector3(-.13,2.6,0),.33,WOOD,"pot")
-    for j in 5:
-        var a=j*1.256
-        var dir=Vector3(cos(a),0,sin(a))
-        bar(log,Vector3(.0,.11,0),dir*.612,.186,"794026","pot")
-        bar(log,Vector3(-.072,1.28,0),dir*.98+Vector3.UP*2.445,.171,"834223","pot")
-    var leaves=node(log,"Canopy",Vector3(0,1.54,0))
-    if absf(x)<9.7 and absf(z)<8:sway.append([leaves,rand(0,6.2),.024])
-    var list=["a6c936","6caa31","4d9739","98bf33"] if not pink else ["e1567c","ff9fa4","f47397","f4596d"]
-    if zone=="leafpiles":list=["f6aa28","df6324","ffcb39","d24b28"]
-    elif zone=="mushrooms":list=["358670","358658","478265","83a348"]
-    for i in 9:
-        var a=i*TAU/9.
-        var pos=Vector3(cos(a)*1.12,1.01+rand(-.11,.34),sin(a)*1.07)
-        ball(leaves,pos,rand(.761,1.07),pick(list))
-        if fruit:
-            for j in 2:
-                var at=pos+Vector3(.34*j,.03-.44*j,0)+Vector3(cos(a),0,sin(a))*.854
-                ball(leaves,at,.158,"e53a2e")
-                ball(leaves,at+Vector3(.059,.16,0),Vector3(.101,.038,.057),"518a20",Vector3(0,0,.4))
-    for j in 5:
-        ball(leaves,Vector3(cos(j*1.26)*.65,2.042+rand(-.12,.32),sin(j*1.26)*.64),1.08,pick(list))
-    ball(leaves,Vector3(0,2.56,0),1.16,list[0])
+    orchard_tree(n,x,z,s,fruit,pink)
 
 func fence(n,x,z,length,angle=0.,white=true):
     var rail=node(n,"Fence",Vector3(x,0,z),angle)
@@ -273,31 +426,23 @@ func footbridge():
     for i in range(-8,9):
         var x=i*.237
         var h=arch_height(x+4.2)
-        box(bridge,Vector3(x,h-.043,0),Vector3(.236,.15,2.19),pick(["ca7b42","df9158","e4a36a"]),Vector3(0,0,-.172*x))
+        box(bridge,Vector3(x,h-.043,0),Vector3(.236,.15,2.19),pick(["a38771","ab9074","b2987d"]),Vector3(0,0,-.172*x))
         if abs(i)>5:
             box(broken,Vector3(x,h-.072,0),Vector3(.226,.14,2.146),"976240",Vector3(rand(-.21,.21),.06,-.22*x))
         for side in [-1,1]:
             ball(bridge,Vector3(x,h+.033,side*.837),.027,"694031")
             if i%4==0:
                 var pt=Vector3(x,h,side*1.)
-                box(bridge,pt+Vector3.UP*.455,Vector3(.147,.94,.151),CREAM)
+                box(bridge,pt+Vector3.UP*.455,Vector3(.124,.927,.132),"efeee5")
                 cyl(bridge,pt+Vector3.UP*.915,.116,.084,WOOD)
                 ball(bridge,pt+Vector3.UP*1.019,.098,GOLD)
                 if i<8:
                     for high in [.34,.822]:
-                        beam(bridge,pt+Vector3.UP*high,Vector3(x+.948,arch_height(x+5.148)+high,pt.z),.14,.105,CREAM)
+                        beam(bridge,pt+Vector3.UP*high,Vector3(x+.948,arch_height(x+5.148)+high,pt.z),.105,.096,"f8f6e8")
                 if abs(i)==8:
                     box(broken,pt+Vector3.UP*.35,Vector3(.182,.8,.165),"9c663e",Vector3(0,0,.091*i/8))
     for i in 2:
         box(broken,Vector3(-1.5,.4+i*.16,0),Vector3(.176,.13,1.96),"e2813f",Vector3(.26-i*.49,0,0))
-
-func gravel(n,x,z,r=1.14):
-    var color="e6b874" if zone!="town" else "e3bf9a"
-
-    for j in 3:
-        var p=Vector3(x+rand(-.35,.35),.026,z+(j-1)*r*.69+rand(-.119,.119))
-        if river and absf(p.x-4.2)<1.9:continue
-        box(n,p,Vector3(rand(.15,.43),.036,rand(.155,.32)),pick(["eec886","f2d594","db9c61","deb070"]),Vector3(0,rand(-.56,.63),0))
 
 func pathwork():
     var roads=PackedVector4Array()
@@ -306,17 +451,10 @@ func pathwork():
             var a=g.floor_point(line[i-1])
             var b=g.floor_point(line[i])
             roads.append(Vector4(a.x,a.z,b.x,b.z))
-            var num=ceili(a.distance_to(b)/.59)
-            for j in num:
-                var p=a.lerp(b,float(j)/num)
-                if river and absf(p.x-4.2)<2.57:continue
-                if lake and p.z<.49:continue
-                gravel(road_node,p.x,p.z,1.02 if line==g.walks[0] else .74)
-
-    skin.set_shader_parameter("links",roads.size())
+    skin.set_shader_parameter("links",mini(16,roads.size()))
     roads.resize(16)
     skin.set_shader_parameter("roads",roads)
-    skin.set_shader_parameter("crossing",river)
+    if river:skin.set_shader_parameter("crossing",true)
 
 func roof(n,y,w,d,h,c):
     var pitch=atan2(h,w*.5)
@@ -325,18 +463,21 @@ func roof(n,y,w,d,h,c):
         var eave=node(n,"Slope",Vector3(side*w*.25,y+h*.5,0))
         eave.rotation.z=-side*pitch
         box(eave,Vector3.ZERO,Vector3(length+.25,.197,d+.39),DARK)
-        for i in 5:
-            for j in 8:
-                var t=Vector3(side*(i-2)*length*.203,.132,j*(d+.31)/8.-(d+.31)*.4375)
-                board(eave,t,Vector3(.232*length,.092,(d+.342)/8.),Color(c).lightened(rand(0,.134)),Vector3(0,0,.098*side))
-                ball(eave,t+Vector3(side*length*.101,.023,0),Vector3(.089,.035,(d+.31)/16.),Color(c).lightened(.13))
+        var rows=clampi(ceili(length*2.7),3,9)
+        for i in rows:
+            var num=ceili((d+.39)*3.11)+i%2
+            for j in num:
+                var t=Vector3(side*(float(i)-(rows-1)*.5)*length/rows,.146,(j-(num-1)*.5)*(d+.39)/num)
+                var hue=Color(c).darkened(rand(.036,.265)).lerp(Color("445267"),.194)
+                piece(eave,"slate",t,Vector3(length*1.287/rows,.116,(d+.39)/num+.008),hue,Vector3(0,0 if side>0 else PI,0))
+        box(eave,Vector3(side*length*.5,.014,0),Vector3(.142,.134,d+.43),"774f3c")
         for edge in [-1,1]:box(eave,Vector3(0,.06,edge*(d+.397)*.5),Vector3(length+.32,.227,.122),CREAM)
     box(n,Vector3(0,y+h+.143,0),Vector3(.24,.23,d+.51),c)
 
 func pane(n,p,w,h):
     box(n,p,Vector3(w+.172,h+.185,.137),CREAM)
     box(n,p+Vector3(0,0,.074),Vector3(w+.011,h+.04,.063),"5a3a2a")
-    box(n,p+Vector3(0,0,.109),Vector3(w-.056,h-.026,.055),"417182")
+    piece(n,"glass",p+Vector3(0,0,.109),Vector3(w-.056,h-.026,.055),"417182")
     for s in [-1,1]:
         box(n,p+Vector3(s*w*.225,0,.15),Vector3(.082,h,.072),CREAM)
     box(n,p+Vector3(0,h*.093,.152),Vector3(w,.069,.076),CREAM)
@@ -368,10 +509,6 @@ func house(parent,x,z,yaw,scale_factor,cladding,tiles,style_name="barn"):
     if style_name!="coop":
         box(n,Vector3(-1.35,3.83,-.907),Vector3(.639,1.661,.664),"a44a38")
         for i in 3:box(n,Vector3(-1.35,4.2+i*.241,-.907),Vector3(.761,.11,.744),"dc7751")
-        for i in 4:
-            var puff=node(n,"Smoke",Vector3(-1.35,4.85,-.907))
-            ball(puff,Vector3.ZERO,.22,"f4efe6")
-            smoke.append([puff,Vector3(-1.35,4.85,-.907),i*.25+rand(0,.2)])
     if frame:
         box(n,Vector3(0,1.212,1.915),Vector3(2.42,2.42,.155),DARK)
         for side in [-1,1]:
@@ -447,6 +584,7 @@ func stall(n,p,col,yaw,goods="fruit"):
 
 func animal(n,p,spec,range_x=.72):
     var root=node(n,"Farm_"+spec,p)
+    root.scale=Vector3.ONE*(.81 if spec=="sheep" else .795)
     var body=node(root,"Body")
     var neck=node(body,"Neck")
     var feet=[]
@@ -507,22 +645,38 @@ func butterfly(n,p,c):
     wings.append([bug,p,rand(0,6.),flaps])
 
 func barn():
-    var b=house(world,-3.04,-4.43,.123,1.084,"c7352b","355676")
+    footbridge()
+    var b=preload("res://rosestead.gd").new().install(self)
     building=b
     var old=part(b,2,Vector3.ZERO,false)
     for side in [-1,1]:
-        box(old,Vector3(side*.597,1.12,2.284),Vector3(1.287,.237,.107),"97623c",Vector3(0,0,.4*side))
+        box(old,Vector3(side*.597,1.12,2.391),Vector3(1.287,.237,.107),"97623c",Vector3(0,0,.4*side))
         pot(part(b,3),Vector3(side*1.508,.0,2.385),1.18,"ffcf25")
         var ledge=part(b,2)
         box(ledge,Vector3(side*1.841,.834,2.13),Vector3(1.,.232,.38),"794335")
-        flowers(ledge,side*1.831,2.15,.88,"ef4e76",.966)
+        box(ledge,Vector3(side*1.841,.945,2.13),Vector3(1.071,.062,.43),"eb9453")
     lantern(select(b,"barn9"),Vector3(1.324,1.72,2.379),false)
-    var vane=part(b,2,Vector3(0,4.669,0))
+    var vane=part(b,2,Vector3(0,7.011,-.52))
     cyl(vane,Vector3(0,.333,0),.033,.714,DARK)
     bar(vane,Vector3(-.477,.535,0),Vector3(.466,.535,0),.031,DARK)
     cyl(vane,Vector3(.41,.537,0),.109,.25,GOLD,Vector3(0,0,-PI/2),"cone")
     ball(vane,Vector3(-.048,.714,0),.122,GOLD)
-    footbridge()
+    shadow(b,-3.141,-1.34,1.173,4.681)
+    for post in [-3.96,-2.31,-.66,.99]:shadow(b,-3.701,post,.49,.541)
+    for side in [-1,1]:
+        # A low kitchen garden with a timber lip, handles, and planted rows.
+        var basket=select(world,"barn24",Vector3(5.837,0,-2.62+side*.597))
+        basket.rotation.y=.176
+        shadow(basket,0,0,1.18,.724)
+        box(basket,Vector3(0,.201,0),Vector3(1.33,.301,.71),"59402d")
+        for edge in [-1,1]:
+            for j in 2:
+                box(basket,Vector3(.687*edge,.117+j*.17,0),Vector3(.066,.162,.838),"926545" if j else "79533a")
+                box(basket,Vector3(0,.117+j*.17,.371*edge),Vector3(1.371,.162,.066),"b57948" if j else "9d6138")
+            box(basket,Vector3(0,.373,.385*edge),Vector3(1.473,.063,.104),"d49b66")
+            box(basket,Vector3(.736*edge,.228,0),Vector3(.054,.078,.292),"67412a")
+        for i in 3:
+            flowers(basket,(i-1)*.417,0,.752 if i==1 else .672, "f89319" if side==1 else "ffa921",.347)
     var rails=select(world,"barn5")
     fence(rails,-5.144,3.376,4.99,-.064,false)
     var paint=select(rails,"barn22",Vector3(-5.144,0,3.376))
@@ -545,27 +699,35 @@ func barn():
     var ribbon=select(b,"barn28")
     for j in 9:
         var u=(j-4)*.499
-        var top=Vector3(u,2.707+.055*u*u,2.076)
+        var top=Vector3(u,2.776+.046*u*u,2.361)
         cloth_sail(ribbon,[top-Vector3(.228,0,0),top+Vector3(.228,0,0),top-Vector3.UP*.357],COLS[j%5])
-    var wreath=select(b,"barn15",Vector3(0,1.722,2.261))
+    var wreath=select(b,"barn15",Vector3(0,1.543,2.385))
     ring(wreath,Vector3.ZERO,.419,"52862b",Vector3(PI/2,0,0))
     for j in 12:
         var at=Vector3(.366*sin(j*PI/6),.366*cos(j*PI/6),.053)
-        ball(wreath,at,.104,"578b31")
+        piece(wreath,"spear",at,Vector3(.131,.192,.162),"70ab37",Vector3(.74,0,-j*PI/6))
+        if j%3==1:piece(wreath,"bud",at+Vector3.BACK*.125,Vector3.ONE*.117,"fd4163",Vector3(1.36,0,j))
         if j%2==0:blossom(wreath,at+Vector3(0,0,.108),.087,"ffcc35",true)
-    var mat=select(b,"barn29",Vector3(0,.046,2.457))
+    var mat=select(b,"barn29",Vector3(0,.092,2.674))
     box(mat,Vector3.ZERO,Vector3(1.959,.044,.627),"bd422e")
     box(mat,Vector3.UP*.026,Vector3(1.78,.018,.511),"e8aa45")
     var mail=select(world,"barn10",Vector3(-2.28,0,3.24))
+    shadow(mail,0,0,.389,.476)
     box(mail,Vector3(0,.64,0),Vector3(.119,1.261,.119),WOOD)
     box(mail,Vector3(0,1.239,0),Vector3(.411,.414,.549),BRICK)
     box(mail,Vector3(0,1.25,.274),Vector3(.363,.35,.038),"ae302b")
+    for i in 7:
+        var a=(i-3)*.417
+        box(mail,Vector3(.194*sin(a),1.414+.152*cos(a),0),Vector3(.099,.064,.589),BRICK,Vector3(0,0,-a))
+    box(mail,Vector3(0,1.295,.302),Vector3(.267,.069,.032),DARK)
+    box(mail,Vector3(0,1.334,.315),Vector3(.287,.024,.044),GOLD)
+    box(mail,Vector3(0,1.176,.298),Vector3(.173,.084,.026),CREAM)
     box(mail,Vector3(.25,1.52,0),Vector3(.046,.48,.042),DARK)
     box(mail,Vector3(.25,1.737,-.087),Vector3(.053,.133,.206),GOLD)
-    for i in 2:animal(world,Vector3(-5.+i*.99,.044,2.515),"hen",.32)
+    for i in 2:animal(world,Vector3(-5.+i*.814,.044,2.515),"hen",.233)
     preload("res://yard_repairs.gd").new().install(self)
-    tree(yard,7.63,-3.96,1.03,true)
-    tree(yard,-8.07,-5.78,.86,true)
+    tree(yard,7.51,-3.763,.807,true)
+    tree(yard,-10.03,-5.76,.622,true)
     flowers(yard,1.91,3.49,.86,"ffb916")
     var tulips=select(world,"barn11",Vector3(-1.32,0,3.069))
     marks.barn11=tulips.position
@@ -580,43 +742,70 @@ func barn():
     fence(yard,.24,-5.7,3.53,.14)
 
 func surroundings():
+    if river:
+        deep_border()
+        return
     if indoor:return
-    for i in 16:
-        var x=i*1.683-12.5
-        if not river or absf(x-4.2)>2.05:
-            tree(yard,x,-10-rand(.26,2.1),rand(.80,1.58),false,i%5==1)
-            hedge(yard,x,-8.263,rand(1.02,1.652))
-    for s in [-1,1]:
-        for j in 9:
-            var z=-8.26+j*1.71
-            if j<6:tree(yard,rand(10.98,12.41)*s,z,rand(.71,1.22),false,j%4==0)
-            hedge(yard,s*rand(8.27,9.17),z,1.26)
-        for j in 3:tree(yard,s*(8.9+j*2.7),11.9+j*1.42,.78,false,j%2==0)
-    for i in 23:
-        var x=(i-11)*.747
-        if river and absf(x-4.2)<1.932:continue
-        var z=5.52+cos(i*.64)*.62
-        if river and x< -1.6:z+=1.13
-        hedge(yard,x,z,rand(.71,1.1))
-        if i%2:flowers(yard,x,z-.50,1.08,pick(COLS))
-        if i%3==0:rock(yard,x+.65,z-.38,.044,.436)
-    for j in 211:
-        var x=rand(-8.52,8.52)
-        var z=rand(-7.015,6.1)
-        if lake and z<0:continue
-        if river and absf(x-4.2)<1.842:continue
-        if z>-.065 and z<2.72:continue
-        if absf(x)<1.24 and z>0:continue
-        for i in 3:
-            piece(yard,"dot",Vector3(x+i*.067,.072,z),Vector3(.034,rand(.065,.164),.038),pick(["9abe31","599337","a6c837","5d9128"]),Vector3(.02,0,.563-.62*i))
-        if j%5==0:ball(yard,Vector3(x,.124,z),.052,"ffec99")
-    for x in [-7.13,-6.44,-4.53,1.42,7.44]:
-        if not (zone=="barnyard" and (x<-2 or x==1.42)):flowers(yard,x,rand(3.12,3.98),rand(.89,1.37),pick(COLS))
-    if not river:
-        fence(yard,-4.916,3.533,4.783,.011)
-        lantern(yard,Vector3(-2.218,0,3.457))
-    else:lantern(yard,Vector3(1.92,0,2.772))
-    for i in 4:butterfly(world,Vector3(-5.36+i*3.1,1.017,rand(-1.,3.3)),pick(["ff871a","68deed","ffb344","e55bd7"]))
+    # Layered groves frame the camera. The open southern apron leaves the
+    # street, work markers, and entrances readable while orbiting.
+    var petal=pick(["fff1d2","f0957e","db8bba","ffbf59"])
+    if zone=="leafpiles":petal="ef932d"
+    if lake:petal="d6c6fe"
+    var plaza=zone in ["town","market"]
+    for row in 2:
+        for i in (9 if row==0 else 8):
+            var x=-13.6+i*3.59+row*1.732
+            var z=-10.301-row*4.12+rand(-.86,.877)
+            if lake:z-=3.463
+            elif zone in ["meadow","compostbins","leafpiles","orchard"]:z-=1.354
+            orchard_tree(yard,x,z,rand(.868,1.38)+row*.122,false,i%5==1)
+            if row==0:hedge(yard,x+.891,z+1.846,rand(.977,1.485))
+    for side in [-1,1]:
+        for i in 6:
+            var z=-8.176+3.031*i
+            var x=side*rand(10.971,12.295)
+            orchard_tree(yard,x,z,rand(.812,1.177)*(.803 if z>3. else 1.),false,i==3 and side<0)
+            hedge(yard,x-side*1.563,z+rand(-.681,.697),rand(.916,1.418))
+            if i%2==1:flowers(yard,x-side*2.634,z+.516,.986,petal)
+        for i in 4:
+            var x=side*(8.974-i*2.634)
+            orchard_tree(yard,x,rand(9.778,10.84),rand(.577,.849),false,i==1)
+            hedge(yard,x,rand(6.736,7.77),rand(.862,1.296))
+        for i in 15:
+            var z=rand(4.911,6.759)
+            var x=side*rand(1.88,9.37)
+            long_grass(x,z,rand(.512,1.35),rand(.401,1.046),rand(-2.2,1.87))
+            if i%3==0:flowers(yard,x,z,rand(.684,1.03),petal)
+            if i%4==0:rock(yard,x,z,-.064,rand(.241,.46))
+        var verge=rand(7.617,8.429)*side
+        for i in 9:
+            var z=rand(-6.145,3.717)
+            long_grass(verge,z,.967,rand(.634,1.204),rand(-.9,1.4))
+            if i%3==0:hedge(yard,verge,z-.377,.845)
+        if plaza:
+            lantern(yard,Vector3(6.398*side,0,3.433))
+            pot(yard,Vector3(6.921*side,0,3.405),1.457,petal)
+        elif lake:
+            for i in 9:
+                var z=-.87-i*.873
+                long_grass(6.288*side,z,1.012,.857,.093)
+                if i%3==0:lily(5.17*side,z)
+                if i%3==2:flowers(yard,6.515*side,z,1.17,petal)
+                if i%2==1:reeds(5.58*side,z)
+        elif zone in ["orchard","meadow","henhouse","fieldgate","windmill","stables"]:
+            fence(yard,5.944*side,4.735,3.353,side*-.187)
+            flowers(yard,side*4.882,4.414,1.149,petal)
+        elif zone in ["rosearch","gardengate","greenhouse"]:
+            for i in 5:hedge(yard,side*(3.149+i*1.219),4.831-.187*i,.711)
+    if not plaza:lantern(yard,Vector3(-2.261 if not lake else 3.907,0,4.124))
+    for i in 3:butterfly(world,Vector3(-4.918+i*4.421,.918,rand(-.54,3.28)),pick(["ff871a","68deed","ffb344"]))
+    for i in 62:
+        var x=rand(-7.594,7.689)
+        var z=rand(2.46,4.164) if lake or plaza else rand(-.82,4.178)
+        if absf(x)<1.17 or (absf(z-1.36)<.947):continue
+        if i%3==0:long_grass(x,z,.451,.329,rand(-.271,.272))
+        else:
+            for j in 3:piece(yard,"asters",Vector3(x+.073*j,.052,z+.107*sin(i+j)),Vector3.ONE*.064,"fff4b6")
 
 func garden_jobs():
     # Secondary repairs grow a distinct piece of the garden for every job.
@@ -693,34 +882,22 @@ func build(owner,location):
     indoor=zone=="bigbarn"
     env=Environment.new()
     env.background_mode=Environment.BG_COLOR
-    env.background_color=Color("9fd5eb")
+    env.background_color=Color("acd6e0")
     env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-    var lite=g.m.s.get("lite",false)
-    env.glow_enabled=not lite
-    env.glow_intensity=.32
-    env.glow_bloom=.14
-    env.glow_hdr_threshold=.92
     var e=WorldEnvironment.new()
     e.environment=env
     world.add_child(e)
     sun=DirectionalLight3D.new()
     world.add_child(sun)
-    sun.position=Vector3(-7,11,4.5)
+    sun.position=Vector3(-6,10,7.5) if river else Vector3(-7,11,4.5)
     sun.look_at(Vector3.ZERO)
-    sun.shadow_enabled=not lite
-    sun.shadow_opacity=.80
-    sun.shadow_bias=.046
-    sun.shadow_normal_bias=.93
+    sun.shadow_enabled=not g.m.s.get("lite",false)
+    sun.shadow_opacity=.82
+    sun.shadow_bias=.038 if river else .038
+    sun.shadow_normal_bias=.57 if river else .64
     sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
     sun.directional_shadow_max_distance=36.
     sun.light_color=Color("fff0d6")
-    fill_light=DirectionalLight3D.new()
-    world.add_child(fill_light)
-    fill_light.position=Vector3(8,6,-5)
-    fill_light.look_at(Vector3.ZERO)
-    fill_light.shadow_enabled=false
-    fill_light.light_color=Color("b6dcff")
-    fill_light.light_energy=.16
     camera=Camera3D.new()
     camera.name="FarmCamera"
     camera.keep_aspect=Camera3D.KEEP_WIDTH
@@ -730,18 +907,23 @@ func build(owner,location):
     world.add_child(camera)
     camera.current=true
     skin=ShaderMaterial.new()
-    skin.shader=preload("res://terrace.gdshader")
-    biome_palette()
+    skin.shader=preload("res://meadow.gdshader") if river else preload("res://terrace.gdshader")
+    summer_finish()
     yard=node(world,"Landscape")
     road_node=node(world,"Footpaths")
     if river or lake:watercourse()
     else:bank(yard,-20,20,-20,20)
     if not indoor:pathwork()
     if zone=="barnyard":barn()
-    else:district()
+    else:
+        district()
+        preload("res://estates.gd").new().install(self)
+    preload("res://heirlooms.gd").new().install(self)
+    if zone in ["barnyard","meadow","windmill","fieldgate","muddyshore","lilypond"]:
+        swifts=preload("res://swifts.gd").new()
+        swifts.build(self)
     surroundings()
     garden_jobs()
-    ambient_life()
     for a in g.people.get_children():
         var h=preload("res://citizen.gd").new()
         world.add_child(h)
@@ -751,81 +933,40 @@ func build(owner,location):
     bake()
     change(false)
 
-func biome_palette():
-    var palettes={
-        "leafpiles":[Color(.72,.73,.25),Color(.36,.52,.23),Color(.78,.55,.35)],
-        "compostbins":[Color(.69,.76,.26),Color(.34,.56,.24),Color(.80,.58,.38)],
-        "mushrooms":[Color(.39,.72,.35),Color(.18,.44,.28),Color(.68,.60,.48)],
-        "muddyshore":[Color(.56,.78,.32),Color(.27,.59,.30),Color(.86,.75,.55)],
-        "boatdock":[Color(.56,.78,.32),Color(.27,.59,.30),Color(.86,.75,.55)],
-        "lilypond":[Color(.52,.78,.36),Color(.24,.57,.33),Color(.82,.75,.63)],
-        "gardengate":[Color(.59,.82,.34),Color(.25,.60,.28),Color(.91,.76,.56)],
-        "rosearch":[Color(.59,.82,.34),Color(.25,.60,.28),Color(.91,.76,.56)],
-        "greenhouse":[Color(.58,.83,.35),Color(.24,.60,.29),Color(.89,.75,.58)],
-        "town":[Color(.61,.80,.30),Color(.30,.63,.28),Color(.87,.74,.57)],
-        "market":[Color(.61,.80,.30),Color(.30,.63,.28),Color(.87,.74,.57)]}
-    var p=palettes.get(zone,[Color(.655,.83,.295),Color(.285,.635,.27),Color(.892,.692,.426)])
-    skin.set_shader_parameter("high",p[0])
-    skin.set_shader_parameter("low",p[1])
-    skin.set_shader_parameter("path_col",p[2])
-
-func ambient_life():
-    if not indoor:
-        for i in 12:
-            var home=Vector3(rand(-6.8,6.8),rand(.55,2.2),rand(-4.2,3.4))
-            var bug=node(world,"Firefly",home)
-            piece(bug,"shine",Vector3.ZERO,Vector3(.055,.055,.055),"ffec78" if zone!="mushrooms" else "7efce8")
-            fireflies.append([bug,home,rand(0,TAU),rand(.7,1.4)])
-    var mode="fluff"
-    if zone in ["leafpiles","compostbins"]:mode="leaf"
-    elif zone in ["rosearch","gardengate","orchard","berryrows","greenhouse"]:mode="petal"
-    elif zone=="mushrooms":mode="spore"
-    elif indoor:mode="dust"
-    var mote_count=14 if mode in ["leaf","petal","spore"] else 8
-    for i in mote_count:
-        var home=Vector3(rand(-7.2,7.2),rand(.6,4.2),rand(-4.8,3.6))
-        var mnode=node(world,"Mote",home)
-        match mode:
-            "leaf":piece(mnode,"dot",Vector3.ZERO,Vector3(.11,.025,.07),pick(["e87a24","d94528","f7b932"]))
-            "petal":piece(mnode,"dot",Vector3.ZERO,Vector3(.085,.02,.065),pick(["ff9eb8","fff2dc","ff6f94"]))
-            "spore":piece(mnode,"shine",Vector3.ZERO,Vector3(.048,.048,.048),pick(["8efae8","b8ff9e","fff09e"]))
-            "dust":piece(mnode,"shine",Vector3.ZERO,Vector3(.036,.036,.036),"ffefb8")
-            _:piece(mnode,"dot",Vector3.ZERO,Vector3(.045,.045,.045),"fff8e6")
-        motes.append([mnode,home,rand(0,TAU),rand(.45,.95),mode])
-
 func sky(light,rain,dt):
     var target=[.0,.0,.52,1.][light]
     dusk=target if first or g.m.s.calm else move_toward(dusk,target,dt*1.2)
     first=false
     var warm=1.-absf(dusk*2.-1.)
-    var tint=Color("fff2d4").lerp(Color("ff994d"),warm).lerp(Color("8ab0ff"),dusk*dusk)
+    var tint=Color("fff1d2").lerp(Color("ff9f56"),warm).lerp(Color("8eb1ff"),dusk*dusk)
     sun.light_color=tint
-    sun.light_energy=(.46-.16*dusk)*(.68 if rain else 1.)
-    var sun_pos=Vector3(-7.0+dusk*2.5,11.0-warm*4.2-dusk*1.6,4.5+warm*2.2)
-    sun.position=sun_pos
-    sun.look_at(Vector3.ZERO)
-    if fill_light:
-        fill_light.light_color=Color("b6dcff").lerp(Color("ffc28a"),warm*.65).lerp(Color("4c68a8"),dusk*dusk)
-        fill_light.light_energy=(.17-.06*dusk)*(.75 if rain else 1.)
-    var bg_day=Color("7fa4bc") if rain else Color("9fd5eb")
-    var bg_dusk=Color("9c736b") if rain else Color("eba16c")
-    var bg_night=Color("15203b") if rain else Color("1f2e54")
-    env.background_color=bg_day.lerp(bg_dusk,warm).lerp(bg_night,dusk*dusk)
-    env.ambient_light_color=Color("e0edff").lerp(Color("ffd9b3"),warm*.45).lerp(Color("8fa7ec"),dusk*dusk)
-    env.ambient_light_energy=(.48-.13*dusk)*(.88 if rain else 1.)
+    sun.light_energy=(.436-.154*dusk)*(.664 if rain else 1.)
+    env.ambient_light_color=Color("e0edff").lerp(Color("acbcfe"),dusk)
+    env.ambient_light_energy=.463-.124*dusk
     for i in lamps.size():
-        lamps[i].light_energy=(.14+dusk*2.45)*(1+.042*sin(clock*6+i))
-    if skin:skin.set_shader_parameter("wet",1.0 if rain else 0.0)
-    if water:
-        water.set_shader_parameter("night",dusk)
-        water.set_shader_parameter("rain",1.0 if rain else 0.0)
-    var atmo=g.get_parent().get_node_or_null("Atmosphere")
-    if atmo and atmo.has_method("mood"):atmo.mood(dusk)
+        lamps[i].light_energy=(.14+dusk*2.35)*(1+.036*sin(clock*6+i))
+    if water:water.set_shader_parameter("night",dusk)
+    if not river:
+        var wet=1. if rain and not indoor else 0.
+        finishes.enamel.set_shader_parameter("dusk",dusk)
+        finishes.enamel.set_shader_parameter("rain",wet)
+        skin.set_shader_parameter("rain",wet)
+        if lake:water.set_shader_parameter("rain",wet)
+    for style in ["s","box","bud","glass","portrait"]:finishes[style].set_shader_parameter("dusk",dusk)
+    for mat in seasons.values():
+        mat.set_shader_parameter("dusk",dusk)
+        mat.set_shader_parameter("wind",clock)
+        mat.set_shader_parameter("damp",1. if rain else 0.)
+    sun.light_energy*=.743
+    sun.shadow_opacity=.76
+    env.ambient_light_energy=.414-.126*dusk
+    env.ambient_light_color=Color("dfecff").lerp(Color("acbcfe"),dusk)
 
 func animate(dt):
     if not g.m.s.calm:clock+=dt
     sky(g.light,g.rain,dt)
     var t=clock
+    if swifts:swifts.flight(t,dusk,g.rain,g.m.s.calm)
     for h in bodies:
         var a=h.actor
         var p=g.floor_point(a.position+a.aside)
@@ -836,8 +977,7 @@ func animate(dt):
         for blade in spins:blade.rotation.z+=dt*(.64 if g.rain else .43)
     for jet in splashes:
         var u=fmod(t*.741+jet[2],1.)
-        var base_y=jet[3] if jet.size()>3 else 1.843
-        jet[0].position=jet[1]*(.154+u*1.132)+Vector3.UP*(base_y+u*2.382-u*u*3.614)
+        jet[0].position=jet[1]*(.154+u*1.132)+Vector3.UP*(1.843+u*2.382-u*u*3.614)
     for fly in flags:fly[0].rotation.y=t*fly[1]+fly[2]
     for leaf in sway:leaf[0].rotation.z=sin(t*1.66+leaf[1])*leaf[2]
     for entry in critters:
@@ -855,40 +995,6 @@ func animate(dt):
         b.position=a[1]+Vector3(1.128*sin(f*.91),.44*cos(f*1.55),.64*cos(f*.65))
         b.rotation.y=f
         for j in 2:a[3][j].rotation.z=(j*2-1)*(.35+sin(f*13.4)*.714)
-    for ff in fireflies:
-        var fn=ff[0]
-        var show_ff=dusk>.32 and not g.rain and not g.m.s.calm
-        fn.visible=show_ff
-        if show_ff:
-            var ph=t*ff[3]+ff[2]
-            fn.position=ff[1]+Vector3(sin(ph*.85)*.65,sin(ph*1.35)*.32,cos(ph*.72)*.55)
-            var pulse=.55+.65*sin(ph*3.1)*sin(ph*3.1)
-            fn.scale=Vector3.ONE*pulse
-    for mt in motes:
-        var mn=mt[0]
-        var mode=mt[4]
-        var show_mt=(not g.rain or mode=="dust") and not g.m.s.calm
-        mn.visible=show_mt
-        if show_mt:
-            var ph=t*mt[3]+mt[2]
-            if mode in ["leaf","petal"]:
-                var fall=fposmod(ph*.28,1.)
-                mn.position=Vector3(mt[1].x+sin(ph*1.6)*.85,4.2*(1.-fall)+.15,mt[1].z+cos(ph*1.2)*.55)
-                mn.rotation=Vector3(ph*1.4,ph*1.8,sin(ph*2.2)*.7)
-            elif mode=="spore":
-                var rise=fposmod(ph*.22,1.)
-                mn.position=Vector3(mt[1].x+sin(ph*1.1)*.55,.25+rise*3.4,mt[1].z+cos(ph*.9)*.45)
-                mn.scale=Vector3.ONE*sin(rise*PI)*1.15
-            else:
-                mn.position=mt[1]+Vector3(sin(ph*.65)*.52,cos(ph*.48)*.28,sin(ph*.52)*.42)
-    for sm in smoke:
-        var sn=sm[0]
-        sn.visible=not g.m.s.calm
-        if sn.visible:
-            var u=fposmod(t*.26+sm[2],1.)
-            sn.position=sm[1]+Vector3(sin(u*4.5+sm[2]*6.)*.22+u*.45,u*2.1,cos(u*3.2)*.14)
-            var sc=sin(u*PI)*(.55+u*.95)
-            sn.scale=Vector3.ONE*maxf(.01,sc)
 
 
 func bed(n,x,z,c,count=5):
@@ -980,17 +1086,17 @@ func mill(a,b,c,d):
     preload("res://farm_repairs.gd").new().install(self)
 
 func district():
-    if zone in ["henhouse","bigbarn","fieldgate","berryrows","orchard","meadow","stables"]:
-        preload("res://farm_repairs.gd").new().install(self)
+    if zone in ["gardengate","rosearch","greenhouse"]:
+        preload("res://floral.gd").new().install(self)
+        return
+    if lake:
+        preload("res://waterfront.gd").new().install(self)
         return
     if zone in ["leafpiles","compostbins","mushrooms"]:
-        preload("res://woodland_repairs.gd").new().install(self)
+        preload("res://woodland.gd").new().install(self)
         return
-    if zone in ["muddyshore","lilypond","boatdock"]:
-        preload("res://waterside_repairs.gd").new().install(self)
-        return
-    if zone in ["gardengate","rosearch","greenhouse"]:
-        preload("res://garden_repairs.gd").new().install(self)
+    if zone in ["henhouse","bigbarn","fieldgate","berryrows","orchard","meadow","stables"]:
+        preload("res://farm_repairs.gd").new().install(self)
         return
     var a=part(world,0)
     var b=part(world,1)
@@ -999,6 +1105,7 @@ func district():
     match zone:
         "windmill":mill(a,b,c,d)
         "town","market":village(a,b,c,d)
+
 
 func cloth_sail(n,points,color):
     var tool=SurfaceTool.new()
@@ -1011,6 +1118,26 @@ func cloth_sail(n,points,color):
     sail.mesh=tool.commit()
     sail.material_override=clay
     n.add_child(sail)
+
+func arbor(n,blooms,p,rose=true,crown_parent=null):
+    var frame=node(n,"Trellis",p)
+    var buds=node(blooms,"Rose_vine",p)
+    var crown=node(crown_parent,"Trained",p) if crown_parent!=null else buds
+    var shade="fff3d4" if rose else "a76637"
+    for s in [-1,1]:
+        box(frame,Vector3(s*1.464,1.088,0),Vector3(.263,2.218,.27),shade)
+        box(frame,Vector3(s*1.464,.23,0),Vector3(.509,.472,.54),"b99174")
+        for i in 6:
+            var at=Vector3(s*1.46+cos(i*2.7)*.099,.58+i*.328,.194)
+            ball(buds,at,.23,"538837")
+            blossom(buds,at+Vector3(0,0,.183),.216,"f44267" if rose else GOLD,true)
+    for i in 18:
+        var r=i*PI/18
+        var p0=Vector3(cos(r)*1.463,2.12+sin(r)*1.411,0)
+        var p1=Vector3(cos(r+.178)*1.463,2.12+sin(r+.178)*1.411,0)
+        beam(frame,p0,p1,.27,.273,shade)
+        ball(crown,p0+Vector3(0,0,.112),.338,pick(["497d28","74ad30","548831"]))
+        blossom(crown,p0+Vector3(0,.039,.423),.245,pick(["ed334f","ff86a1",CREAM]) if rose else GOLD,true)
 
 func village(a,b,c,d):
     preload("res://farm_repairs.gd").new().install(self)

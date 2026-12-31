@@ -79,8 +79,9 @@ func feed():
 
 func barrow():
     for fixed in [false,true]:
-        var n=site("barn6",-4.51,-.82,fixed)
-        n.rotation.y=.28
+        var n=site("barn6",-4.67,-.685,fixed)
+        n.rotation.y=.19
+        n.scale=Vector3.ONE*.866
         var frame=kit.node(n,"Barrow",Vector3(0,.06 if not fixed else .0,0))
         if not fixed:frame.rotation.z=.42
         kit.shadow(n,0,0,1.07,.62)
@@ -134,8 +135,9 @@ func pump():
 
 func livestock():
     # Keep one moving ewe. Shearing takes the fleece off its existing rig.
-    kit.animal(kit.world,Vector3(-.72,.042,-.686),"sheep",.304)
+    kit.animal(kit.world,Vector3(-.563,.042,-.932),"sheep",.223)
     var calf=kit.node(kit.world,"Calf",Vector3(6.88,0,3.20),-.55)
+    calf.scale=Vector3.ONE*.816
     kit.marks.barn26=calf.position
     kit.shadow(calf,0,0,.81,.99)
     kit.ball(calf,Vector3(0,.61,0),Vector3(.424,.362,.652),"ab5e32")

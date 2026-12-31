@@ -141,7 +141,7 @@ func poultry():
         k.animal(nursery,Vector3(.712*(j-1),.015,.057),"hen",.149)
         k.critters[-1][0].scale=Vector3.ONE*.61
     k.hedge(site("barn43",-6.747,-.802),0,0,1.343)
-    var vane=attached(house,"barn46",Vector3(0,4.59,0))
+    var vane=attached(house,"barn46",Vector3(0,6.514,-.41))
     cyl(vane,Vector3.UP*.44,.054,.89,INK)
     bar(vane,Vector3(-.672,.739,0),Vector3(.682,.739,0),.047,BRASS)
     cyl(vane,Vector3(.592,.733,0),.182,.372,BRASS,Vector3(0,0,-PI/2),"cone")
@@ -226,7 +226,12 @@ func loft():
             cyl(jar,Vector3(0,h+.602,0),.238,.131,INK)
             var label=attached(jar,"barn49",Vector3(0,h+.312,.267))
             box(label,Vector3.ZERO,Vector3(.337,.262,.053),IVORY)
-            ball(label,Vector3(0,0,.037),.074,INK)
+            # Hand-painted preserve labels match the fruit inside.
+            var fruit_color=["d45068","e84429","9fc844","ff9727"][j]
+            ball(label,Vector3(.0,-.013,.037),Vector3(.071,.077,.022),fruit_color)
+            ball(label,Vector3(.04,.064,.041),Vector3(.049,.024,.021),"567b34",Vector3(0,0,.45))
+            ball(label,Vector3(-.028,.009,.057),.013,IVORY)
+            ring(jar,Vector3(0,h+.514,0),.274,BRASS)
         var light=site("barn65",s*2.594,-4.133)
         k.lantern(light,Vector3(0,2.813,0),false)
         var lamp=site("barn57",s*2.594,-4.133)
@@ -238,6 +243,13 @@ func loft():
             var herbs=site("barn53",x,-3.798)
             bar(herbs,Vector3.UP*3.794,Vector3.UP*3.336,.03,HONEY)
             for j in 5:ball(herbs,Vector3(.111*(j-2),3.207,0),Vector3(.102,.321,.104),pick(["508340","84a434","5c953e"]),Vector3(0,0,(j-2)*.28))
+            # Sage and lavender tied with a loop of golden twine.
+            ring(herbs,Vector3(0,3.456,0),.166,"f0a94d")
+            for j in [-1,0,1]:
+                var end=Vector3(.182*j,2.898-.074*float(j==0),.13)
+                bar(herbs,Vector3(0,3.466,.1),end,.021,"568146")
+                for petal in 3:
+                    ball(herbs,end+Vector3(.027*float(petal%2),.079*petal,0),Vector3(.052,.073,.049),["8351b2","b172ce","d8a2e8"][petal])
     # Shelves and sorting boxes are useful before the goods arrive.
     for j in 4:
         var bin=site("barn49",3.42+j*.807,-4.019)
@@ -648,8 +660,8 @@ func orchard():
     cyl(pie,Vector3.UP*.15,.439,.159,"b44629")
     for j in 5:box(pie,Vector3((j-2)*.14,.244,0),Vector3(.071,.061,.814-.074*abs(j-2)),BRASS)
     k.house(site("farm77",5.478,-5.652),0,0,-.196,.722,"cd6747","297467","coop")
-    var pears=site("farm82",7.072,-2.657)
-    k.tree(pears,0,0,.741)
+    var pears=site("farm82",7.895,-2.326)
+    k.tree(pears,0,0,.657)
     for i in 9:
         var pt=Vector3(1.183*cos(i*.698),1.506+.102*(i%3),1.18*sin(i*.698))
         ball(pears,pt,Vector3(.144,.178,.133),BRASS)

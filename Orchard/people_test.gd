@@ -110,6 +110,8 @@ func check_all():
         verify(n.speech.text==n.place[4][1],"after reply "+z)
         await tap(718,51)
         await until_active(func():return g.helping and g.clara.hold>0,7,"help "+z)
+        await wait(.168)
+        verify(g.clara.rig.grip[1].x>.481 and g.clara.rig.last_tool!="","Grasp chore tool "+z)
         await until_active(func():return not g.helping,4,"chore completes "+z)
         verify(n.cast[0].stance=="cheer","reaction "+z)
         await tap(398,731)
@@ -141,6 +143,8 @@ func check_all():
     for kind in ["sweep","plant","water","hammer"]:
         await tap(720,51)
         await until_active(func():return g.clara.stance==kind,7,"correct animation "+kind)
+        await wait(.168)
+        verify(g.clara.rig.grip[1].x>.481 and g.clara.rig.last_tool==kind,"Grasp chore tool "+kind)
         await until_active(func():return not g.helping,4,"finish "+kind)
     await wait(1.72)
     n.chat_count=0

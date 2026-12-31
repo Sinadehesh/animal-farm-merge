@@ -13,6 +13,7 @@ var away := false
 var hold := 0.0
 var calm := false
 var aside := Vector2.ZERO
+var step_length := 50.4
 var phase := 0.0
 var clock := 0.0
 var previous := 0.0
@@ -105,7 +106,7 @@ func _process(delta:float):
     var tangent=(path.sample_baked(d+13)-path.sample_baked(maxf(d-8,0))).normalized()
     heading=atan2(tangent.x,tangent.y)
     direction=1 if tangent.x>0 else -1
-    var stride=50.4
+    var stride=step_length
     var old_step=floori(phase+.5)
     phase+=(d-previous)/stride
     if floori(phase+.5)!=old_step:footfall.emit(old_step%2==0)

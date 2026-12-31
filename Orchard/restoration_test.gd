@@ -54,6 +54,25 @@ func record_demo():
         verify(garden.restored,"final "+area)
         print("DEMO ",area)
 
+func storeroom_scenery(garden):
+    # Compare against Vale, excluding every resident and every held tool.
+    # Procedural primitives and imported geometry use different render paths.
+    var pieces=0
+    var triangles=0
+    for part in garden.model3d.find_children("*","GeometryInstance3D",true,false):
+        var resident=false
+        for member in garden.island.bodies:
+            if member.is_ancestor_of(part):resident=true
+        if resident:continue
+        if part is MultiMeshInstance3D:pieces+=part.multimesh.instance_count
+        elif part is MeshInstance3D:
+            for i in part.mesh.get_surface_count():
+                var surf=part.mesh.surface_get_arrays(i)
+                var indices=surf[Mesh.ARRAY_INDEX]
+                triangles+=(indices.size() if indices else surf[Mesh.ARRAY_VERTEX].size())/3
+    verify(pieces>=907 and triangles>=11838,"Storeroom geometry without residents")
+    print("STOREROOM scenery ",pieces," model triangles ",triangles)
+
 func validate():
     var original=JSON.stringify(game.s)
     await tap(117,41)
@@ -69,6 +88,7 @@ func validate():
         var build_ms=Time.get_ticks_msec()-previous
         verify(section.ids.size()==garden.island.built.size(),"coverage "+z)
         verify(is_instance_valid(garden.model3d) and garden.island.count>1000,"3D scenery "+z)
+        if z=="bigbarn":storeroom_scenery(garden)
         var covered=0
         for i in section.ids.size():
             var id=section.ids[i]

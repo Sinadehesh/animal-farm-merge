@@ -108,25 +108,49 @@ func record():
     await tap(1170,126)
     pan(.58,.448,3.47)
     var reached_peak=false
+    var held=[null,null]
+    var last_side=Vector2.ZERO
+    var samples=0
+    var peak_samples=0
+    var error=.0
+    var slip=.0
     for i in 145:
         await process_frame
         var position3=g.clara.rig.position
+        var body=g.clara.rig
+        for foot in 2:
+            if body.planted[foot]:
+                samples+=1
+                if position3.y>.19:peak_samples+=1
+                error=maxf(error,body.contact[foot].distance_to(body.heel_world[foot]))
+                if held[foot]!=null and last_side.is_equal_approx(g.clara.aside):
+                    slip=maxf(slip,held[foot].distance_to(body.heel_world[foot]))
+                held[foot]=body.heel_world[foot]
+            else:held[foot]=null
+        last_side=g.clara.aside
         if absf(position3.x-4.2)<.18:
             reached_peak=true
             verify(absf(position3.z-1.25)<.54 and position3.y>.347,"boots on curved bridge")
         if not g.clara.walking:break
+    print("Bridge stance samples ",samples,", raised ",peak_samples,", tracking ",error,", slip ",slip)
+    verify(samples>2 and peak_samples>0 and error<.012 and slip<.013,"Bridge stance tracking")
     verify(g.inspect and reached_peak and g.clara.position.distance_to(destination)<22,"walk and camera")
     await wait(.584)
     g.travel(g.clara,g.along(.398))
     pan(-.469,.548,3.488)
     var separation=INF
     var back=0.
+    var glances=0
+    var lead=.0
     while back<3.96:
         await process_frame
         back+=g.get_process_delta_time()
+        if g.clara.rig.looking_at!="":glances+=1
+        lead=maxf(lead,absf(g.clara.rig.heading_lead))
         for other in g.neighborhood.cast:
             separation=minf(separation,other.rig.position.distance_to(g.clara.rig.position))
-    print("Closest return pass in metres ",separation)
+    print("Closest return pass in metres ",separation," glances ",glances," head lead ",lead)
+    verify(glances>0 and lead>.012,"Looks ahead and acknowledges passing neighbour")
     verify(separation>.89,"passing clearance")
     await tap(1172,179)
     await wait(.46)
@@ -137,7 +161,19 @@ func record():
         verify(absf(g.cam_yaw)>.42 and v.distance_to(start)>34.,"real pointer orbit")
         verify(g.cast_ray(v).distance_to(destination)<3.2,"camera picking")
         print("Yaw ",g.cam_yaw," peak ",reached_peak," ray error ",g.cast_ray(v).distance_to(destination))
+        await tap(1176,242)
+        verify(game.tour_hidden and game.hud.get_child_count()==0,"Scenery without the tour panels")
+        var before=g.island
+        for direction in [true,false]:
+            var shortcut=InputEventKey.new()
+            shortcut.keycode=KEY_H
+            shortcut.pressed=direction
+            root.push_input(shortcut,true)
+            await process_frame
+        verify(not game.tour_hidden and game.hud.get_child_count()>0 and g.island==before,"H restores the controls in place")
+        verify(g.island.plants[0][1].scene_file_path.ends_with("crabapple.glb"),"Full tree detail")
         game.setting("lite")
+        verify(g.island.plants[0][1].scene_file_path.ends_with("grove.glb"),"Switch the foliage mesh in Light mode")
         verify(not g.island.sun.shadow_enabled and root.msaa_3d==Viewport.MSAA_DISABLED,"light graphics")
         for z in game.tour_list():
             await visit(z)
