@@ -98,15 +98,13 @@ func read(tree: SceneTree, plugin) -> Variant:
     var answer = JSON.parse_string(got[0])
     if not answer is Dictionary or not answer.get("origins") is Dictionary: return null
     var origins = answer.origins
-    # The first game ran at https://localhost; very old builds may have used http.
-    for origin in ["https://localhost", "http://localhost"]:
-        var keys = origins.get(origin)
-        if keys is Dictionary and keys.get(KEYS[0]) is String: return keys
-    for origin in ["https://localhost", "http://localhost"]:
-        var keys = origins.get(origin)
-        if keys is Dictionary and keys.get(KEYS[1]) is String: return keys
-    # The first game had saved something on this phone but no farm came back: ask again next start.
-    if answer.get("had_storage") == true: return null
+    # The first game ran at https://localhost (an old build might have used http). If the main
+    # address couldn't be read, look again next start rather than call it "no farm".
+    if not origins.get("https://localhost") is Dictionary: return null
+    for key in [KEYS[0], KEYS[1]]:
+        for origin in ["https://localhost", "http://localhost"]:
+            var keys = origins.get(origin)
+            if keys is Dictionary and keys.get(key) is String: return keys
     return {}
 
 func _finish(result):

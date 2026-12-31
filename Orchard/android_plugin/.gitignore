@@ -1,0 +1,4 @@
+build/
+.gradle/
+# Written in the build from the GOOGLE_SERVICES_JSON secret.
+src/main/res/values/google_services.xml

@@ -1,0 +1,22 @@
+// The Merge Keeper Android plugin for the Godot game: built to an .aar that
+// addons/mergekeeper hands to Godot's Android export. Build with
+//   android/build/gradlew -p android_plugin assembleRelease
+pluginManagement {
+    repositories {
+        google()
+        maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    plugins {
+        id 'com.android.library' version '8.13.2'
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }
+        mavenCentral()
+    }
+}
+rootProject.name = 'mergekeeper'
