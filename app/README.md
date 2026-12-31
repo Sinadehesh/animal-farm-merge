@@ -269,6 +269,20 @@ Each kind of thing has its own event name, so the Events list answers "how many 
 setting up. A detail (such as `level`) shows in reports only once it is added under **Admin → Custom
 definitions** in Google Analytics.
 
+**In the Godot update** (`Orchard/`, `tracker.gd`; built by `.github/workflows/build-godot-app.yml`, with the same
+`GOOGLE_SERVICES_JSON` secret and the same consent rules) the names above stay, with these differences:
+
+- New: `offer_open` (a timed offer appeared; `offer`), `shop_tap` (a price was tapped; `product`), `buy_failed`
+  (Google's purchase screen ended without a purchase; `product`, `code`), and `well_chest` (the well's prize was a
+  chest).
+- `ad_watched_*` places: `_energy`, `_recharge`, `_gems`, `_gift`, `_bubble`, `_well`, `_level`, `_job`. Chests
+  open at once there, so `ad_watched_chest`, `gems_chest` and `reminder_open_chest` are not sent.
+- `gems_*`: `_energy`, `_coins`, `_recharge`, `_bubble`, `_cobweb`. `shop_open` is the Market's Gems tab.
+- Not sent: the tutorial steps (`tut_01_job` … `tutorial_skip`; `tutorial_begin` and `tutorial_complete` stay),
+  `well_jackpot`, the sales director's `sale_*` and `ad_bubble_show`.
+- Reminders, the rating card and the required update keep their rules (`upkeep.gd`); the Fair reminder is for
+  Monday 10:00, when the Godot game's Fair week begins.
+
 ### Reminders
 
 With the player's yes, the phone shows a few notices (`Reminders` in `game.js`, the

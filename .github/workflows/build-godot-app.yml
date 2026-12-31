@@ -1,0 +1,258 @@
+name: Build Merge Keeper (Godot) for Google Play
+
+# Builds the Godot game (Orchard/) as the update of the live app com.sinadehesh.mergefarmstead:
+# a signed app bundle (.aab) for Play Console and an .apk to try, both signed with the upload key in
+# the repository's secrets (the same names as build-aab.yml). Players keep their farms: the game reads
+# the first version's save on its first start (Orchard/carryover.gd).
+#
+# Runs from the Actions tab ("Run workflow", once this file is on main), or on a push to the work
+# branch whose commit message has [build app] in it. The files are under the run's Artifacts and on
+# the Releases page as a draft release (only you see drafts).
+#
+# versionCode is 100 + this workflow's run number (the first app's builds stopped at 22), unless you
+# give one; versionName is 2.0.<run number>.
+
+on:
+  push:
+    branches: [claude/serene-curie-3qote4]
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: 'versionCode (empty: 100 + this run number)'
+        required: false
+      version_name:
+        description: 'versionName (empty: 2.0.<run number>)'
+        required: false
+
+permissions:
+  contents: write # for the draft release
+
+concurrency:
+  group: build-godot-app
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: 4.8-stable
+  GODOT_TEMPLATE_DIR: 4.8.stable
+  # The upload key's certificate, as Play Console shows it. A build signed with any other key is refused.
+  UPLOAD_CERT_SHA256: D9:A4:D4:BA:A2:28:13:B3:5D:92:D4:6B:54:C3:A8:D9:DD:A4:19:AC:33:D7:F2:BD:74:66:A3:FE:42:82:7D:54
+  APP_ID: com.sinadehesh.mergefarmstead
+
+jobs:
+  app:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build app]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.KEYSTORE_BASE64 || secrets.UPLOAD_KEYSTORE_BASE64 || secrets.KEYSTORE }}
+      STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD || secrets.STORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.KEY_ALIAS || 'upload' }}
+      KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD || secrets.STORE_PASSWORD }}
+      INPUT_CODE: ${{ inputs.version_code }}
+      INPUT_NAME: ${{ inputs.version_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the signing secrets are there
+        run: |
+          # Only says which are set, never their values.
+          [ -n "$KEYSTORE_B64" ] && echo "upload key: found" || echo "upload key: MISSING"
+          [ -n "$STORE_PASSWORD" ] && echo "keystore password: found" || echo "keystore password: MISSING"
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASSWORD" ]; then
+            echo "::error::Add the upload key (base64) and its password as repository secrets; the accepted names are in build-aab.yml."
+            exit 1
+          fi
+          CODE="${INPUT_CODE:-$((100 + GITHUB_RUN_NUMBER))}"
+          NAME="${INPUT_NAME:-2.0.$GITHUB_RUN_NUMBER}"
+          [ "$CODE" -gt 22 ] || { echo "::error::versionCode must be above 22 (the first app's last build)."; exit 1; }
+          echo "CODE=$CODE" >> "$GITHUB_ENV"
+          echo "NAME=$NAME" >> "$GITHUB_ENV"
+          echo "versionCode $CODE, versionName $NAME"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Android SDK 36
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.1.0" "platform-tools" > /dev/null
+
+      - name: Cache Godot 4.8 and its Android templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/bin/godot
+            ~/.local/share/godot/export_templates/4.8.stable
+          key: godot-android-${{ env.GODOT_VERSION }}-v1
+
+      - name: Install Godot 4.8 and its Android templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.local/bin ~/.local/share/godot/export_templates/"$GODOT_TEMPLATE_DIR" /tmp/godot-dl
+          curl -fsSL -o /tmp/godot-dl/godot.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q /tmp/godot-dl/godot.zip -d /tmp/godot-dl/bin
+          mv /tmp/godot-dl/bin/Godot_v"${GODOT_VERSION}"_linux.x86_64 ~/.local/bin/godot
+          chmod +x ~/.local/bin/godot
+          curl -fsSL -o /tmp/godot-dl/templates.tpz \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -q -j /tmp/godot-dl/templates.tpz 'templates/android_*' 'templates/version.txt' \
+            -d ~/.local/share/godot/export_templates/"$GODOT_TEMPLATE_DIR"
+          rm -rf /tmp/godot-dl
+          ls -lh ~/.local/share/godot/export_templates/"$GODOT_TEMPLATE_DIR"
+
+      - name: Godot's Android settings and build template
+        run: |
+          # Godot wants a debug key even for a release build: a throwaway one, made here.
+          keytool -genkeypair -keystore "$RUNNER_TEMP/debug.jks" -storepass android -keypass android -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Android Debug,O=Android,C=US" > /dev/null 2>&1
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.8.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$RUNNER_TEMP/debug.jks"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          # The Gradle build template, as the editor's "Install Android Build Template" lays it out.
+          mkdir -p Orchard/android/build
+          unzip -q ~/.local/share/godot/export_templates/"$GODOT_TEMPLATE_DIR"/android_source.zip -d Orchard/android/build
+          printf '%s' "$GODOT_TEMPLATE_DIR" > Orchard/android/.build_version
+          touch Orchard/android/build/.gdignore
+          chmod +x Orchard/android/build/gradlew
+
+      # Google Analytics needs the app's Firebase file, kept in the secret GOOGLE_SERVICES_JSON. Godot's
+      # build has no Google services plugin, so its values go into the phone plugin as Android string
+      # resources (what that Gradle plugin would make). Without the secret the app is built without analytics.
+      - name: Firebase values (optional)
+        env:
+          GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES" ]; then echo "GOOGLE_SERVICES_JSON: not set. Building without analytics."; exit 0; fi
+          FILE="$RUNNER_TEMP/google-services.json"
+          ours() { jq -e --arg id "$APP_ID" '[.client[].client_info.android_client_info.package_name] | index($id) != null' "$FILE" > /dev/null 2>&1; }
+          printf '%s' "$GOOGLE_SERVICES" > "$FILE"
+          ours || { printf '%s' "$GOOGLE_SERVICES" | tr -d ' \n\r' | base64 -d > "$FILE" 2>/dev/null; ours; } || {
+            rm -f "$FILE"
+            echo "::error::GOOGLE_SERVICES_JSON isn't the google-services.json of the Android app $APP_ID."
+            exit 1
+          }
+          OUT=Orchard/android_plugin/src/main/res/values/firebase_values.xml
+          mkdir -p "$(dirname "$OUT")"
+          jq -r --arg id "$APP_ID" '
+            (.client[] | select(.client_info.android_client_info.package_name == $id)) as $c |
+            def esc: gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;");
+            def item(n; v): if (v // "") == "" then empty else "    <string name=\"\(n)\" translatable=\"false\">\(v | tostring | esc)</string>" end;
+            ["<?xml version=\"1.0\" encoding=\"utf-8\"?>", "<resources>",
+             item("google_app_id"; $c.client_info.mobilesdk_app_id),
+             item("google_api_key"; $c.api_key[0].current_key),
+             item("google_crash_reporting_api_key"; $c.api_key[0].current_key),
+             item("gcm_defaultSenderId"; .project_info.project_number),
+             item("project_id"; .project_info.project_id),
+             item("google_storage_bucket"; .project_info.storage_bucket),
+             item("firebase_database_url"; .project_info.firebase_url),
+             "</resources>"] | .[]' "$FILE" > "$OUT"
+          rm -f "$FILE"
+          grep -c "<string" "$OUT"
+          echo "GOOGLE_SERVICES_JSON: found. This build has analytics."
+
+      - name: Build the phone plugin (purchases, ads, analytics, reminders, old save)
+        run: |
+          cd Orchard/android_plugin
+          ../android/build/gradlew -p . assembleRelease -PgodotLib="$PWD/../android/build/libs/release/godot-lib.template_release.aar"
+          mkdir -p ../addons/mergekeeper/bin
+          cp build/outputs/aar/mergekeeper-release.aar ../addons/mergekeeper/bin/mergekeeper-release.aar
+          ls -l ../addons/mergekeeper/bin
+
+      - name: Upload key
+        run: |
+          echo "$KEYSTORE_B64" | tr -d ' \n\r' | base64 -d > "$RUNNER_TEMP/upload-key.jks"
+          keytool -list -keystore "$RUNNER_TEMP/upload-key.jks" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null \
+            || { echo "::error::The key couldn't be opened: check the base64 text, the password and the alias."; exit 1; }
+          # Godot signs with the keystore's password for the key too. If the key has its own password,
+          # this copy of the keystore (only) gets the key under the keystore's password: same key, same signature.
+          if [ "$KEY_PASSWORD" != "$STORE_PASSWORD" ]; then
+            keytool -keypasswd -keystore "$RUNNER_TEMP/upload-key.jks" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" \
+              -keypass "$KEY_PASSWORD" -new "$STORE_PASSWORD"
+          fi
+
+      - name: Version
+        run: |
+          grep -c '^version/code=1000$' Orchard/export_presets.cfg
+          sed -i -E "s/^version\/code=1000$/version\/code=$CODE/; s/^version\/name=\"2\.0\.0\"$/version\/name=\"$NAME\"/" Orchard/export_presets.cfg
+          grep -E "^version/(code|name)=" Orchard/export_presets.cfg | sort | uniq -c
+
+      - name: Import the project and run the carry-over and shop tests
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          godot --version
+          godot --headless --path Orchard --import > "$RUNNER_TEMP/import.log" 2>&1 || { tail -50 "$RUNNER_TEMP/import.log"; exit 1; }
+          for t in legacy_test test_save shop_test; do
+            godot --headless --path Orchard --script "res://$t.gd" 2>&1 | tee "$RUNNER_TEMP/$t.log" | tail -3
+            if grep -q "SCRIPT ERROR" "$RUNNER_TEMP/$t.log"; then echo "::error::$t has script errors"; exit 1; fi
+          done
+          grep -q "Legacy carry-over ok" "$RUNNER_TEMP/legacy_test.log"
+          grep -q "reminders ok" "$RUNNER_TEMP/shop_test.log"
+
+      - name: Export the app bundle and the APK
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ runner.temp }}/upload-key.jks
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.ANDROID_KEY_ALIAS || secrets.KEY_ALIAS || 'upload' }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD || secrets.STORE_PASSWORD }}
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          mkdir -p bin
+          godot --headless --path Orchard --export-release "Merge Keeper Play" ../bin/merge-keeper.aab 2>&1 | tail -40
+          godot --headless --path Orchard --export-release "Merge Keeper Play APK" ../bin/merge-keeper.apk 2>&1 | tail -20
+          ls -l bin
+          test -s bin/merge-keeper.aab
+          test -s bin/merge-keeper.apk
+
+      - name: Check both are the live app, signed with the upload key
+        run: |
+          BT="$ANDROID_HOME/build-tools/36.1.0"
+          want=$(echo "$UPLOAD_CERT_SHA256" | tr -d ':' | tr 'A-F' 'a-f')
+          # The bundle: jar signature.
+          jarsigner -verify bin/merge-keeper.aab | grep -q "jar verified" || { echo "::error::The bundle isn't signed."; exit 1; }
+          got=$(keytool -printcert -jarfile bin/merge-keeper.aab | grep -m1 "SHA256:" | sed 's/.*SHA256: *//' | tr -d ':' | tr 'A-F' 'a-f')
+          [ "$got" = "$want" ] || { echo "::error::The bundle is signed with another key ($got)."; exit 1; }
+          # The APK: APK signature.
+          got=$("$BT/apksigner" verify --print-certs bin/merge-keeper.apk | grep -m1 "SHA-256 digest" | sed 's/.*: *//')
+          [ "$got" = "$want" ] || { echo "::error::The APK is signed with another key ($got)."; exit 1; }
+          # The same app, a higher version, the phone plugin inside.
+          "$BT/aapt2" dump badging bin/merge-keeper.apk | grep -E "^package|native-code|targetSdk" | tee "$RUNNER_TEMP/badging.txt"
+          grep -q "name='$APP_ID' versionCode='$CODE' versionName='$NAME'" "$RUNNER_TEMP/badging.txt" \
+            || { echo "::error::The APK isn't $APP_ID $CODE ($NAME)."; exit 1; }
+          "$BT/aapt2" dump xmltree --file AndroidManifest.xml bin/merge-keeper.apk | grep -q "org.godotengine.plugin.v2.MergeKeeper" \
+            || { echo "::error::The phone plugin is missing from the APK."; exit 1; }
+          echo "Signed with the upload key: $UPLOAD_CERT_SHA256"
+
+      - name: Name the files
+        run: |
+          mv bin/merge-keeper.aab "bin/MergeKeeper-$NAME-versionCode$CODE.aab"
+          mv bin/merge-keeper.apk "bin/MergeKeeper-$NAME-versionCode$CODE.apk"
+          sha256sum bin/*.aab bin/*.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: merge-keeper-godot-${{ env.CODE }}
+          path: |
+            bin/*.aab
+            bin/*.apk
+          if-no-files-found: error
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "godot-v$NAME" bin/*.aab bin/*.apk --draft --target "$GITHUB_SHA" \
+            --title "Merge Keeper $NAME (Godot, versionCode $CODE)" \
+            --notes "Signed with the upload key. The .aab is for Play Console (try it on the internal testing track first); the .apk is for trying on a phone. Built from $GITHUB_SHA."
+
+      - name: Remove the keys
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload-key.jks" "$RUNNER_TEMP/debug.jks" "$RUNNER_TEMP/google-services.json"
