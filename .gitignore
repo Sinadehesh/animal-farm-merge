@@ -11,3 +11,4 @@ app/android/local.properties
 *.keystore
 keystore.properties
 __pycache__/
+bin/

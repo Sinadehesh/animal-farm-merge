@@ -1,0 +1,4 @@
+parts/* binary
+*.html -text
+*.mp4 binary
+*.jpg binary
